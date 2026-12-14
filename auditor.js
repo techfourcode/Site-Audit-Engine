@@ -1155,14 +1155,17 @@ async function auditWebsite(targetUrl, options = {}) {
   };
 
   try {
+    const isMobile = Boolean(opts.mobile);
     const context = await browser.newContext({
       ignoreHTTPSErrors: true,
-      viewport: { width: 1440, height: 900 },
+      viewport: isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+      isMobile,
+      hasTouch: isMobile,
       locale: 'en-US',
       acceptDownloads: true,
-      userAgent:
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ' +
-        '(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+      userAgent: isMobile
+        ? 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36'
+        : 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
     });
     context._auditOrigin = origin;
     await context.addInitScript(CWV_INIT_SCRIPT);
@@ -1425,6 +1428,7 @@ function parseCliArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const raw = argv[i];
     if (raw === '--headed') args.headless = false;
+    else if (raw === '--mobile') args.mobile = true;
     else if (raw === '--no-save') args.save = false;
     else if (raw === '--quiet' || raw === '-q') args.quiet = true;
     else if (raw === '--json') args.json = true;
@@ -1470,6 +1474,7 @@ Options:
   --max-pages=<n|all>  Crawl budget: 10 (default), 50, or all
   --depth=<n|all>      Alias of --max-pages
   --headed             Run with a visible browser window
+  --mobile             Emulate a mobile viewport (390x844, touch)
   --no-save            Do not write reports/<domain>-<ts>.json
   --fail-under=<score> Exit non-zero (3) if site score is below <score>
   --json               Print the full JSON report to stdout
@@ -1522,6 +1527,7 @@ async function cliMain() {
     const report = await auditWebsite(args.url, {
       maxPages: args.maxPages,
       headless: args.headless,
+      mobile: args.mobile,
       saveReport: args.save,
       onEvent,
     });

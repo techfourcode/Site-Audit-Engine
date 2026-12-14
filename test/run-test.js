@@ -203,6 +203,11 @@ async function main() {
       headReport.pages[0].scoreDeductions = [{ label: 'CLS 0.300', points: 10 }];
       baseReport.brokenLinks = [{ url: 'http://127.0.0.1:18099/old-dead' }];
       headReport.brokenLinks = [{ url: 'http://127.0.0.1:18099/new-dead' }];
+      baseReport.pages.push({
+        url: 'http://127.0.0.1:18099/removed.html',
+        score: 85,
+        scoreDeductions: [{ label: 'no title', points: 3 }],
+      });
       headReport.pages.push({
         url: 'http://127.0.0.1:18099/added.html',
         score: 90,
@@ -231,6 +236,7 @@ async function main() {
         assert(cmpText.includes('CLS 0.300'), 'missing regression in compare view');
         assert(cmpText.includes('broken link: /old-dead'), 'missing fixed broken link');
         assert(cmpText.includes('broken link: /new-dead'), 'missing new broken link');
+        assert(cmpText.includes('/removed.html (removed): no title'), 'missing removed page issue');
         assert(cmpText.includes('/added.html (new): no viewport'), 'missing new page issue');
       } finally {
         await browser.close();
@@ -262,6 +268,10 @@ async function main() {
 
     const badCode = await runCli(['--fail-under=abc']);
     assert.strictEqual(badCode, 1, `expected CLI --fail-under=abc to exit 1, got ${badCode}`);
+
+    // 8. Mobile viewport option
+    const mobileReport = await auditWebsite(BASE_URL, { maxPages: 2, headless: true, mobile: true });
+    assert(mobileReport.pages.length >= 1, 'mobile audit returned no pages');
 
     console.log(
       `PASS: site=${report.summary.score} (${report.summary.grade}), pages=${report.pages.length}, csv=${csv.length} chars, pdf=${pdf.length} bytes, server=ok, cli=ok`

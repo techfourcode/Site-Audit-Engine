@@ -252,12 +252,20 @@ async function main() {
           page.click('#cmpMdBtn'),
         ]);
         assert.strictEqual(mdDownload.suggestedFilename(), 'siteaudit-compare.md');
+        const mdText = fs.readFileSync(await mdDownload.path(), 'utf8');
+        assert(mdText.includes('+5'), 'Compare Markdown missing score delta');
+        assert(mdText.includes('no meta description'), 'Compare Markdown missing fixed issue');
+        assert(mdText.includes('CLS 0.300'), 'Compare Markdown missing regression');
 
         const [csvDownload] = await Promise.all([
           page.waitForEvent('download'),
           page.click('#cmpCsvBtn'),
         ]);
         assert.strictEqual(csvDownload.suggestedFilename(), 'siteaudit-compare.csv');
+        const cmpCsvText = fs.readFileSync(await csvDownload.path(), 'utf8');
+        assert(cmpCsvText.includes('+5'), 'Compare CSV missing score delta');
+        assert(cmpCsvText.includes('no meta description'), 'Compare CSV missing fixed issue');
+        assert(cmpCsvText.includes('CLS 0.300'), 'Compare CSV missing regression');
 
         // Dashboard Issues tab (run a quick audit in UI)
         await page.fill('#urlInput', BASE_URL);

@@ -946,6 +946,9 @@
     const bFile = $('cmpBase').value;
     const hFile = $('cmpHead').value;
     if (!bFile || !hFile) return;
+    lastComparison = null;
+    $('cmpMdBtn').disabled = true;
+    $('cmpCsvBtn').disabled = true;
     $('compareResult').innerHTML = '<div class="empty-state">Comparing…</div>';
     try {
       const [bRes, hRes] = await Promise.all([

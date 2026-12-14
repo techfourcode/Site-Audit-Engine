@@ -4,7 +4,8 @@ WORKDIR /app
 
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev \
-  && npx playwright install chromium --with-deps
+  && npx playwright install chromium --with-deps \
+  && rm -rf /var/lib/apt/lists/*
 
 COPY . .
 

@@ -6,6 +6,7 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const { chromium } = require('playwright');
 
 const { auditWebsite } = require('../auditor');
 const { reportToCsv, reportToPdf } = require('../report-export');
@@ -135,6 +136,10 @@ async function main() {
     const reportsDir = path.join(__dirname, '..', 'reports');
     const tempReportName = '__test-report.json';
     const tempReportPath = path.join(reportsDir, tempReportName);
+    const baseName = '__test-base.json';
+    const headName = '__test-head.json';
+    const basePath = path.join(reportsDir, baseName);
+    const headPath = path.join(reportsDir, headName);
 
     try {
       await waitForServer(`${SERVER_URL}/api/health`);
@@ -184,9 +189,44 @@ async function main() {
         dlPdf.body.subarray(0, 8).toString('ascii').startsWith('%PDF-1.4'),
         'PDF download header'
       );
+
+      // Compare view in dashboard
+      const baseReport = JSON.parse(jsonText);
+      const headReport = JSON.parse(jsonText);
+      baseReport.summary.score = 70;
+      headReport.summary.score = 75;
+      baseReport.pages[0].score = 70;
+      baseReport.pages[0].scoreDeductions = [{ label: 'no meta description', points: 3 }];
+      headReport.pages[0].score = 75;
+      headReport.pages[0].scoreDeductions = [{ label: 'CLS 0.300', points: 10 }];
+      fs.writeFileSync(basePath, JSON.stringify(baseReport), 'utf8');
+      fs.writeFileSync(headPath, JSON.stringify(headReport), 'utf8');
+
+      const browser = await chromium.launch();
+      try {
+        const page = await browser.newPage();
+        await page.goto(SERVER_URL, { waitUntil: 'networkidle' });
+        await page.click('.tab[data-tab="compare"]');
+        await page.waitForFunction(
+          (name) => [...document.querySelectorAll('#cmpBase option')].some((o) => o.value === name),
+          baseName
+        );
+        await page.selectOption('#cmpBase', baseName);
+        await page.selectOption('#cmpHead', headName);
+        await page.click('#cmpBtn');
+        await page.waitForSelector('#compareResult .cmp-cards');
+        const cmpText = await page.textContent('#compareResult');
+        assert(cmpText.includes('70 → 75 (+5)'), `unexpected site delta: ${cmpText}`);
+        assert(cmpText.includes('no meta description'), 'missing fixed issue in compare view');
+        assert(cmpText.includes('CLS 0.300'), 'missing regression in compare view');
+      } finally {
+        await browser.close();
+      }
     } finally {
       serverProc.kill();
-      if (fs.existsSync(tempReportPath)) fs.unlinkSync(tempReportPath);
+      for (const p of [tempReportPath, basePath, headPath]) {
+        if (fs.existsSync(p)) fs.unlinkSync(p);
+      }
     }
 
     // 7. CLI --fail-under flag: failing threshold, passing threshold, and bad value

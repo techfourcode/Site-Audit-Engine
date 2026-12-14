@@ -270,8 +270,10 @@ async function main() {
     assert.strictEqual(badCode, 1, `expected CLI --fail-under=abc to exit 1, got ${badCode}`);
 
     // 8. Mobile viewport option
+    assert.strictEqual(report.viewport, 'desktop', 'default report viewport should be desktop');
     const mobileReport = await auditWebsite(BASE_URL, { maxPages: 2, headless: true, mobile: true });
     assert(mobileReport.pages.length >= 1, 'mobile audit returned no pages');
+    assert.strictEqual(mobileReport.viewport, 'mobile', 'mobile report viewport should be mobile');
 
     console.log(
       `PASS: site=${report.summary.score} (${report.summary.grade}), pages=${report.pages.length}, csv=${csv.length} chars, pdf=${pdf.length} bytes, server=ok, cli=ok`

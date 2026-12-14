@@ -134,6 +134,7 @@ app.post('/api/audit', (req, res) => {
     id: crypto.randomUUID(),
     url,
     maxPages,
+    mobile: Boolean(body.mobile),
     status: 'queued',
     abort: false,
     events: [],

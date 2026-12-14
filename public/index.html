@@ -637,14 +637,20 @@
       if (bits.length) vitals.push({ where: p.url, what: bits.join(', ') });
     });
 
+    const engItems = [
+      ...brokenLinks.map((x) => ({ where: x.foundOn || '—', what: 'Broken link: ' + x.what })),
+      ...jsErrors.map((x) => ({ where: x.where, what: 'JS: ' + x.what })),
+      ...failedReqs.map((x) => ({ where: x.where, what: 'Request: ' + x.what })),
+      ...robots.map((x) => ({ where: x.where, what: 'Robots/Sitemap: ' + x.what })),
+    ];
+    const seoItems = [
+      ...seo.map((x) => ({ where: x.where, what: 'SEO: ' + x.what })),
+      ...a11y.map((x) => ({ where: x.where, what: 'A11y: ' + x.what })),
+    ];
     const html =
-      group('Broken links (4xx/5xx)', brokenLinks, 'bad', { where: (x) => x.foundOn || '—', what: (x) => x.what }) +
-      group('JavaScript errors', jsErrors, 'bad', { where: (x) => x.where, what: (x) => x.what }) +
-      group('Failed network requests', failedReqs, 'warn', { where: (x) => x.where, what: (x) => x.what }) +
-      group('SEO gaps', seo, 'warn', { where: (x) => x.where, what: (x) => x.what }) +
-      group('Accessibility gaps', a11y, 'warn', { where: (x) => x.where, what: (x) => x.what }) +
-      group('Core Web Vitals', vitals, 'warn', { where: (x) => x.where, what: (x) => x.what }) +
-      group('Robots & sitemap', robots, 'warn', { where: (x) => x.where, what: (x) => x.what });
+      group('Engineering', engItems, 'bad', { where: (x) => x.where, what: (x) => x.what }) +
+      group('Performance', vitals, 'warn', { where: (x) => x.where, what: (x) => x.what }) +
+      group('SEO / Content', seoItems, 'warn', { where: (x) => x.where, what: (x) => x.what });
 
     box.innerHTML = html || '<div class="empty-state">🎉 No issues found — the site is clean.</div>';
     const total = brokenLinks.length + jsErrors.length + failedReqs.length + seo.length + a11y.length +

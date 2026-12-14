@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="SiteAudit concept A, crawl trail with a broken hop">
+  <title>Crawl trail — a path of pages with one broken hop</title>
+  <g fill="#000">
+    <!-- start page -->
+    <rect x="24" y="176" width="56" height="56" rx="14"/>
+    <!-- end page -->
+    <rect x="176" y="24" width="56" height="56" rx="14"/>
+    <!-- link, lower half -->
+    <rect x="72.99" y="147.06" width="50" height="24" transform="rotate(-45 97.99 159.06)"/>
+    <!-- link, upper half (a 36-unit break in the middle) -->
+    <rect x="135.15" y="84.9" width="50" height="24" transform="rotate(-45 160.15 96.9)"/>
+  </g>
+</svg>

@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="../public/fonts.css" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1440px; background: #fff; color: #0a0a0a; font-family: "Geist", system-ui, sans-serif;
+         -webkit-font-smoothing: antialiased; }
+  .page { padding: 54px 64px 48px; }
+  header { display: flex; align-items: flex-end; justify-content: space-between;
+           border-bottom: 1px solid #e5e5e5; padding-bottom: 18px; margin-bottom: 30px; }
+  h1 { font-size: 25px; font-weight: 600; letter-spacing: -.03em; }
+  .sub { color: #737373; font-size: 14px; margin-top: 5px; }
+  .tag { font-family: "Geist Mono", monospace; font-size: 12px; color: #737373;
+         border: 1px solid #e5e5e5; padding: 5px 12px; border-radius: 999px; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: #a3a3a3;
+       font-weight: 500; margin: 30px 0 12px; }
+  .row { display: grid; gap: 16px; }
+  .box { border: 1px solid #e5e5e5; border-radius: 14px; overflow: hidden; }
+  .box .label { font-family: "Geist Mono", monospace; font-size: 11px; color: #a3a3a3;
+                padding: 10px 14px; border-top: 1px solid #f0f0f0; }
+  .pad { padding: 30px; display: flex; align-items: center; justify-content: center; min-height: 190px; }
+  .pad.tight { min-height: 120px; }
+  .hero { display: flex; align-items: center; gap: 22px; }
+  .hero img { width: 108px; height: 108px; }
+  .hero .name { font-size: 66px; font-weight: 600; letter-spacing: -.04em; }
+  .hero .name span { color: #737373; }
+  .mark { width: 120px; height: 120px; }
+
+  /* colour row */
+  .cols3 { grid-template-columns: repeat(3, 1fr); }
+  .dark { background: #0a0a0a; }
+  .dark .label { color: #6b6b6b; border-top-color: #1f1f1f; }
+  .paper { background: #fafafa; }
+
+  /* lockups */
+  .cols2 { grid-template-columns: 1.45fr 1fr; }
+  .lock-h { display: flex; align-items: center; gap: 16px; }
+  .lock-h img { height: 74px; width: 74px; }
+  .lock-h .name { font-size: 46px; font-weight: 600; letter-spacing: -.04em; }
+  .lock-h .name span { color: #737373; }
+  .lock-s { text-align: center; }
+  .lock-s img { width: 92px; height: 92px; display: block; margin: 0 auto 10px; }
+  .lock-s .name { font-size: 28px; font-weight: 600; letter-spacing: -.035em; }
+
+  /* sizes */
+  .sizes { align-items: flex-end; }
+  .sizes figure { text-align: center; }
+  .sizes figcaption { font-family: "Geist Mono", monospace; font-size: 10px; color: #a3a3a3; margin-top: 8px; }
+  .tabbar { display: flex; align-items: center; gap: 8px; border: 1px solid #e5e5e5;
+            border-radius: 10px 10px 0 0; padding: 8px 12px; width: 200px; }
+  .tabbar img { width: 16px; height: 16px; }
+  .tabbar span { font-size: 12px; color: #404040; }
+
+  /* icons */
+  .cols4 { grid-template-columns: repeat(4, 1fr); }
+  .icon-tile { display: block; }
+
+  /* palette */
+  .sw { border: 1px solid #e5e5e5; border-radius: 12px; overflow: hidden; }
+  .sw .chip { height: 78px; }
+  .sw .meta { padding: 9px 12px; font-family: "Geist Mono", monospace; font-size: 11px; color: #737373; }
+  .sw .meta b { display: block; color: #0a0a0a; font-family: "Geist", sans-serif;
+                font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+  .cols4s { grid-template-columns: repeat(4, 1fr); }
+
+  /* rules */
+  .rules { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .rule { border: 1px solid #e5e5e5; border-radius: 12px; padding: 16px 18px; }
+  .rule h3 { font-size: 13px; font-weight: 600; margin-bottom: 5px; }
+  .rule p { font-size: 12.5px; line-height: 1.5; color: #525252; }
+  .foot { margin-top: 26px; display: flex; justify-content: space-between;
+          font-size: 12px; color: #a3a3a3; border-top: 1px solid #e5e5e5; padding-top: 14px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div>
+      <h1>SiteAudit Engine — logo kit</h1>
+      <div class="sub">Score bars. Every page is measured; every lost point has a reason.</div>
+    </div>
+    <div class="tag">v1 · final artwork · 3 colours · 9 files + icon set</div>
+  </header>
+
+  <div class="box"><div class="pad">
+    <div class="hero">
+      <img src="final/score-bars-brand.svg" alt="">
+      <div class="name">SiteAudit</div>
+    </div>
+  </div><div class="label">Horizontal lockup · symbol at 108 px, wordmark Geist 600 · amber top only</div></div>
+
+  <h2>Colour and versions</h2>
+  <div class="row cols3">
+    <div class="box"><div class="pad paper"><img class="mark" src="final/score-bars-ink.svg" alt=""></div>
+      <div class="label">One colour · ink #0A0A0A · default</div></div>
+    <div class="box"><div class="pad"><img class="mark" src="final/score-bars-brand.svg" alt=""></div>
+      <div class="label">Brand · ink bars + amber top #B45309</div></div>
+    <div class="box dark"><div class="pad"><img class="mark" src="final/score-bars-white.svg" alt=""></div>
+      <div class="label">Reversed · white, thinned 2 units</div></div>
+  </div>
+
+  <h2>Lockups</h2>
+  <div class="row cols2">
+    <div class="box"><div class="pad">
+      <div class="lock-h"><img src="final/score-bars-ink.svg" alt=""><div class="name">SiteAudit</div></div>
+    </div><div class="label">Horizontal · default · gap 40 at symbol height 176</div></div>
+    <div class="box"><div class="pad">
+      <div class="lock-s"><img src="final/score-bars-ink.svg" alt=""><div class="name">SiteAudit</div></div>
+    </div><div class="label">Stacked · square formats</div></div>
+  </div>
+
+  <h2>Small sizes</h2>
+  <div class="row" style="grid-template-columns: 2fr 1fr;">
+    <div class="box"><div class="pad tight">
+      <div class="sizes" style="display:flex; gap:30px;">
+        <figure><img src="final/score-bars-small.svg" width="48" height="48" alt=""><figcaption>small cut 48</figcaption></figure>
+        <figure><img src="final/score-bars-small.svg" width="32" height="32" alt=""><figcaption>32</figcaption></figure>
+        <figure><img src="final/score-bars-small.svg" width="16" height="16" alt=""><figcaption>16 · true size</figcaption></figure>
+        <figure><img src="final/score-bars-ink.svg" width="32" height="32" alt=""><figcaption>full mark 32</figcaption></figure>
+        <figure><img src="final/score-bars-ink.svg" width="16" height="16" alt=""><figcaption>full mark 16</figcaption></figure>
+      </div>
+    </div><div class="label">Below 24 px use the small cut: no top, thicker bars</div></div>
+    <div class="box"><div class="pad tight">
+      <div class="tabbar"><img src="icons/favicon-16.png" alt=""><span>SiteAudit Engine</span></div>
+    </div><div class="label">Browser tab, 16 px</div></div>
+  </div>
+
+  <h2>Icons</h2>
+  <div class="row cols4">
+    <div class="box"><div class="pad tight"><img src="icons/icon-512.png" width="110" height="110" alt="" style="border-radius:24px"></div>
+      <div class="label">App icon · 512 · dark tile</div></div>
+    <div class="box"><div class="pad tight"><img src="icons/maskable-512.png" width="110" height="110" alt="" style="border-radius:24px"></div>
+      <div class="label">Maskable · safe circle</div></div>
+    <div class="box"><div class="pad tight" style="gap:22px">
+        <div style="text-align:center"><img src="icons/favicon-32.png" width="32" height="32" alt=""><div style="font-family:'Geist Mono',monospace;font-size:10px;color:#a3a3a3;margin-top:8px">32</div></div>
+        <div style="text-align:center"><img src="icons/favicon-16.png" width="16" height="16" alt=""><div style="font-family:'Geist Mono',monospace;font-size:10px;color:#a3a3a3;margin-top:8px">16</div></div>
+      </div><div class="label">Favicon · transparent · + favicon.ico</div></div>
+    <div class="box dark"><div class="pad tight"><img src="icons/apple-touch-icon-180.png" width="104" height="104" alt="" style="border-radius:22px"></div>
+      <div class="label">Apple touch · 180 · full bleed</div></div>
+  </div>
+
+  <h2>Palette</h2>
+  <div class="row cols4s">
+    <div class="sw"><div class="chip" style="background:#0a0a0a"></div><div class="meta"><b>Ink</b>#0A0A0A</div></div>
+    <div class="sw"><div class="chip" style="background:#b45309"></div><div class="meta"><b>Amber</b>#B45309</div></div>
+    <div class="sw"><div class="chip" style="background:#ffffff;border-bottom:1px solid #eee"></div><div class="meta"><b>White</b>#FFFFFF</div></div>
+    <div class="sw"><div class="chip" style="background:#fafafa"></div><div class="meta"><b>Paper</b>#FAFAFA</div></div>
+  </div>
+
+  <h2>Rules</h2>
+  <div class="rules">
+    <div class="rule"><h3>Clear space</h3><p>One bar width (44 units, 17 % of the mark) on all sides. No text or edge inside it.</p></div>
+    <div class="rule"><h3>Keep the top apart</h3><p>The detached top is the idea. Never join it, move it, or break a second bar.</p></div>
+    <div class="rule"><h3>No effects</h3><p>No gradients, shadows, outlines or rotation. No second tile around the mark.</p></div>
+  </div>
+
+  <div class="foot"><span>SiteAudit Engine · logo kit v1 · files in logo/final and logo/icons</span><span>wordmark: Geist, outline before handover</span></div>
+</div>
+</body>
+</html>

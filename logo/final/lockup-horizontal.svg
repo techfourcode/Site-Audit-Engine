@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 256" width="780" height="256" role="img" aria-label="SiteAudit">
+  <title>SiteAudit — horizontal lockup</title>
+  <!-- The wordmark uses Geist (SIL OFL). It must be outlined before final handover.
+       Symbol height 176, wordmark 96 pt, gap 40. -->
+  <g transform="translate(0 40) scale(0.6875)">
+    <g fill="#0A0A0A">
+      <rect x="38" y="144" width="44" height="72" rx="8"/>
+      <rect x="106" y="104" width="44" height="112" rx="8"/>
+      <rect x="174" y="136" width="44" height="80" rx="8"/>
+      <rect x="174" y="40" width="44" height="40" rx="8"/>
+    </g>
+  </g>
+  <text x="216" y="160" font-family="Geist, system-ui, -apple-system, Segoe UI, sans-serif"
+        font-size="96" font-weight="600" letter-spacing="-2.5" fill="#0A0A0A">SiteAudit</text>
+</svg>

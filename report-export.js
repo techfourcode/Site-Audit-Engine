@@ -76,6 +76,7 @@ function collectIssues(report) {
     for (const e of p.pageErrors || []) issues.push({ group: 'Engineering', where: p.url, what: 'JS Uncaught: ' + e.message });
     for (const e of p.consoleErrors || []) issues.push({ group: 'Engineering', where: p.url, what: 'JS console.error: ' + e.text });
     for (const r of p.failedRequests || []) issues.push({ group: 'Engineering', where: p.url, what: `Request: ${r.status} ${r.method} ${r.url}` });
+    for (const r of p.requestFailures || []) issues.push({ group: 'Engineering', where: p.url, what: `Request failed: ${r.error} ${r.url}` });
   }
   for (const p of pages) {
     const s = p.seo;
@@ -109,11 +110,17 @@ function collectIssues(report) {
     if (m.cls > 0.1) gaps.push(`layout shift ${m.cls}`);
     if (gaps.length) issues.push({ group: 'Performance', where: p.url, what: gaps.join(', ') });
   }
-  if (report.robots && !report.robots.exists) {
-    issues.push({ group: 'Engineering', where: report.robots.url, what: 'robots.txt missing' });
+  if (report.robots) {
+    if (!report.robots.exists) issues.push({ group: 'Engineering', where: report.robots.url, what: 'robots.txt missing' });
+    else if (report.robots.blocksAll) issues.push({ group: 'Engineering', where: report.robots.url, what: 'robots.txt blocks the whole site (Disallow: /)' });
   }
-  if (report.sitemap && !report.sitemap.exists) {
-    issues.push({ group: 'Engineering', where: report.sitemap.url, what: 'sitemap missing' });
+  if (report.sitemap) {
+    if (!report.sitemap.exists) {
+      issues.push({ group: 'Engineering', where: report.sitemap.url, what: 'sitemap missing' });
+    } else {
+      for (const u of report.sitemap.notCrawled || []) issues.push({ group: 'Engineering', where: 'sitemap', what: `not reached by crawl: ${u}` });
+      for (const u of report.sitemap.notInSitemap || []) issues.push({ group: 'Engineering', where: 'crawl', what: `not listed in sitemap: ${u}` });
+    }
   }
   return issues;
 }

@@ -632,13 +632,14 @@
       const m = p.metrics;
       if (!m) return;
       const bits = [];
+      if (m.ttfbMs > 800) bits.push(`slow TTFB ${fmtMs(m.ttfbMs)}`);
       if (m.lcpMs > 2500) bits.push(`slow LCP ${(m.lcpMs / 1000).toFixed(2)}s`);
       if (m.cls > 0.1) bits.push(`layout shift ${m.cls}`);
       if (bits.length) vitals.push({ where: p.url, what: bits.join(', ') });
     });
 
     const engItems = [
-      ...brokenLinks.map((x) => ({ where: x.foundOn || '—', what: 'Broken link: ' + x.what })),
+      ...brokenLinks.map((x) => ({ where: x.where || '—', what: 'Broken link: ' + x.what })),
       ...jsErrors.map((x) => ({ where: x.where, what: 'JS: ' + x.what })),
       ...failedReqs.map((x) => ({ where: x.where, what: 'Request: ' + x.what })),
       ...robots.map((x) => ({ where: x.where, what: 'Robots/Sitemap: ' + x.what })),

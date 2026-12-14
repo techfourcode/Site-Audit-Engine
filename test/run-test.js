@@ -245,6 +245,19 @@ async function main() {
         assert(cmpText.includes('broken link: /new-dead'), 'missing new broken link');
         assert(cmpText.includes('/removed.html (removed): no title'), 'missing removed page issue');
         assert(cmpText.includes('/added.html (new): no viewport'), 'missing new page issue');
+
+        // Dashboard Issues tab (run a quick audit in UI)
+        await page.fill('#urlInput', BASE_URL);
+        await page.click('#startBtn');
+        await page.waitForSelector('#scoreCard:not([hidden])', { timeout: 30000 });
+        await page.click('.tab[data-tab="issues"]');
+        const issuesText = await page.textContent('#issuesBox');
+        for (const owner of ['Engineering', 'Performance', 'SEO / Content']) {
+          assert(issuesText.includes(owner), `dashboard Issues tab missing owner group: ${owner}`);
+        }
+        assert(issuesText.includes('slow TTFB'), 'dashboard Issues tab missing slow TTFB');
+        assert(issuesText.includes('Broken link: 404'), 'dashboard Issues tab missing broken link');
+        assert(!issuesText.includes('Broken link: 404') || issuesText.includes('127.0.0.1:18099/'), 'broken link missing foundOn URL');
       } finally {
         await browser.close();
       }

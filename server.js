@@ -30,7 +30,7 @@ const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
 
-const { auditWebsite, normalizeTarget, HARD_PAGE_CAP } = require('./auditor');
+const { auditWebsite, normalizeTarget, HARD_PAGE_CAP, isBlockedPrivateHost } = require('./auditor');
 const { ensureAssets } = require('./assets');
 const { reportToCsv, reportToPdf } = require('./report-export');
 
@@ -54,16 +54,6 @@ if (AUDIT_TOKEN) {
     if (token !== AUDIT_TOKEN) return res.status(401).json({ error: 'Unauthorized' });
     next();
   });
-}
-
-function isBlockedPrivateHost(hostname) {
-  let h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
-  if (h.startsWith('::ffff:')) h = h.slice(7);
-  if (!h || h === 'localhost' || h === '127.0.0.1' || h === '::1') return false;
-  if (h === '0.0.0.0' || h.startsWith('169.254.') || h.startsWith('10.') || h.startsWith('192.168.')) return true;
-  if (/^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
-  if (h.includes(':') && (h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd'))) return true;
-  return false;
 }
 
 /* ── boot: assets + reports dir ── */

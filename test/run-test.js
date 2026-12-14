@@ -8,7 +8,7 @@ const path = require('path');
 const http = require('http');
 const { chromium } = require('playwright');
 
-const { auditWebsite } = require('../auditor');
+const { auditWebsite, isBlockedPrivateHost } = require('../auditor');
 const { reportToCsv, reportToHtml, reportToPdf } = require('../report-export');
 
 const PORT = 18099;
@@ -328,28 +328,23 @@ async function main() {
         fs.unlinkSync(jobData.reportPath);
       }
 
-      // Domain names starting with fc/fd must NOT be blocked; IPv6 fc00::/fd00:: must be blocked
-      const fcDomainRes = await new Promise((resolve, reject) => {
-        const payload = JSON.stringify({ url: 'https://fdic.gov/' });
-        const req = http.request(
-          `${SERVER_URL}/api/audit`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Content-Length': Buffer.byteLength(payload),
-            },
-          },
-          (res) => {
-            res.resume();
-            res.on('end', () => resolve(res.statusCode));
-          }
-        );
-        req.on('error', reject);
-        req.write(payload);
-        req.end();
+      // Domain names starting with fc/fd must NOT be blocked; hex IPv6-mapped metadata IP must be blocked
+      assert.strictEqual(isBlockedPrivateHost('fdic.gov'), false, 'fdic.gov should not be blocked');
+      assert.strictEqual(isBlockedPrivateHost('fc-news.example.com'), false, 'fc-news.example.com should not be blocked');
+      assert.strictEqual(isBlockedPrivateHost('::ffff:a9fe:a9fe'), true, 'hex IPv6-mapped metadata IP should be blocked');
+
+      // Private-IP redirect inside auditor.js must be aborted
+      const redirServer = http.createServer((_req, res) => {
+        res.writeHead(302, { Location: 'http://169.254.169.254/latest/meta-data/' });
+        res.end();
       });
-      assert.strictEqual(fcDomainRes, 202, 'fdic.gov should not be blocked as IPv6 fd00::');
+      await new Promise((r) => redirServer.listen(18100, '127.0.0.1', r));
+      try {
+        const redirReport = await auditWebsite('http://127.0.0.1:18100/', { maxPages: 1, headless: true });
+        assert.strictEqual(redirReport.pages[0].status, 0, 'redirect to metadata IP should be aborted');
+      } finally {
+        redirServer.close();
+      }
 
       // Blocked private/metadata IP target (including IPv6-mapped IPv4)
       for (const badUrl of ['http://169.254.169.254/latest/meta-data/', 'http://[::ffff:169.254.169.254]/']) {
@@ -396,6 +391,8 @@ async function main() {
             .on('error', reject);
         });
         assert.strictEqual(authed, 200, 'expected 200 with valid Bearer AUDIT_TOKEN');
+        const tokDl = await fetchBuffer(`${authUrl}/api/reports/${tempReportName}?token=secret-test-token`);
+        assert.strictEqual(tokDl.status, 200, 'expected 200 for report download with ?token=');
       } finally {
         authProc.kill();
       }

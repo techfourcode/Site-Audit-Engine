@@ -1189,7 +1189,7 @@
 
   async function cancelAudit() {
     if (!state.jobId) return;
-    try { await fetch(`/api/audit/${state.jobId}/cancel`, { method: 'POST' }); } catch (_) {}
+    try { await apiFetch(`/api/audit/${state.jobId}/cancel`, { method: 'POST' }); } catch (_) {}
     log('warn', 'Cancellation requested…');
   }
 
@@ -1204,7 +1204,8 @@
 
   function openReport(format) {
     if (!state.jobId) return;
-    window.open(`/api/audit/${state.jobId}/download?format=${format}`, '_blank');
+    const tok = localStorage.getItem('sae_token') || '';
+    window.open(`/api/audit/${state.jobId}/download?format=${format}${tok ? '&token=' + encodeURIComponent(tok) : ''}`, '_blank');
   }
 
   $('urlInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') startAudit(); });

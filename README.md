@@ -25,6 +25,7 @@ dashboard, or (optionally) a Telegram bot — and it will:
   - verifies the outcome within 5 s: **download · new DOM result · navigation · popup**
 - 🏷️ Classifies every page: **`workingTools` · `brokenTools` · `staticPages`**
 - 📝 Saves a structured JSON report to `reports/<domain>-<timestamp>.json`
+- ⬇️ Downloads the same report as **JSON, CSV or PDF** — one click each
 - 📮 Sends an optional **Telegram Markdown alert** when issues are found
 
 ---
@@ -83,7 +84,8 @@ npm start          # http://localhost:3000
 ```
 
 Paste any URL → pick a depth (**10 / 50 / All**) → **Start Audit** → watch the
-live log, then inspect **Pages · Issues · Tools** tabs and download the JSON report.
+live log, then inspect **Pages · Issues · Tools** tabs and download the report as
+JSON, CSV or PDF. Each saved report in **Saved reports** has the same three links.
 A ready-made fixture site ships with the repo:
 
 ```bash
@@ -112,6 +114,7 @@ Markdown summary is sent to the chat.
 ├── auditor.js            core module — exports auditWebsite(targetUrl, options)
 │                         + CLI mode when run directly
 ├── server.js             Express API + SSE live progress + static dashboard
+├── report-export.js      report → CSV text, print layout, Chromium PDF
 ├── public/index.html     single-page dashboard (no external assets)
 ├── assets.js             generates assets/sample.{txt,png,pdf} on startup
 ├── assets/               dummy upload files (auto-created, safe to delete)
@@ -128,9 +131,9 @@ Markdown summary is sent to the chat.
 | `GET` | `/api/audit/:id/events` | Server-Sent Events live stream |
 | `GET` | `/api/audit/:id?from=N` | status + progress + events (polling fallback) |
 | `GET` | `/api/audit/:id/report` | final structured report |
-| `GET` | `/api/audit/:id/download` | report as a file download |
+| `GET` | `/api/audit/:id/download` | report file — `?format=json` (default) · `csv` · `pdf` |
 | `POST` | `/api/audit/:id/cancel` | graceful abort between pages |
-| `GET` | `/api/reports` · `/api/reports/:file` | list / fetch saved reports |
+| `GET` | `/api/reports` · `/api/reports/:file` | list / fetch saved reports (also `?format=csv|pdf`) |
 
 ### Using it as a library
 

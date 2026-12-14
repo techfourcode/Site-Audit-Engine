@@ -253,7 +253,7 @@
   .report-row a:hover { color: var(--muted); }
 
   footer { margin-top: 26px; display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; align-items: center; color: var(--muted); font-size: 12.5px; padding-top: 18px; border-top: 1px solid var(--border); }
-  footer .actions { display: flex; gap: 10px; }
+  footer .actions { display: flex; gap: 10px; flex-wrap: wrap; }
   footer button { padding: 10px 18px; font-size: 13.5px; }
 
   @media (max-width: 720px) {
@@ -389,7 +389,9 @@
   <footer>
     <div>Scans run server-side in headless Chromium · reports stored in <code style="font-family:var(--mono)">reports/</code></div>
     <div class="actions">
-      <button id="dlBtn" class="btn-ghost" disabled>Download report (JSON)</button>
+      <button id="dlBtn" class="btn-ghost" disabled>Download JSON</button>
+      <button id="dlCsvBtn" class="btn-ghost" disabled>Download CSV</button>
+      <button id="dlPdfBtn" class="btn-ghost" disabled>Download PDF</button>
     </div>
   </footer>
 </div>
@@ -708,7 +710,9 @@
         <div class="report-row">
           <span class="fname">${esc(r.file)}</span>
           <span class="fmeta">${(r.size / 1024).toFixed(1)} KB · ${new Date(r.mtime).toLocaleString()}</span>
-          <a href="/api/reports/${encodeURIComponent(r.file)}" download>download</a>
+          <a href="/api/reports/${encodeURIComponent(r.file)}" download>JSON</a>
+          <a href="/api/reports/${encodeURIComponent(r.file)}?format=csv">CSV</a>
+          <a href="/api/reports/${encodeURIComponent(r.file)}?format=pdf">PDF</a>
         </div>`).join('');
     } catch (_) {
       box.innerHTML = '<div class="empty-state">Could not load reports.</div>';
@@ -766,7 +770,7 @@
       $('cancelBtn').style.display = 'none';
       $('startBtn').style.display = 'none';
       $('againBtn').style.display = 'inline-block';
-      $('dlBtn').disabled = false;
+      setDownloads(true);
       if (ev.status === 'done') setStatus('Loading report…', 'running');
       const gotReport = await fetchReportWithRetry();   // fills Issues + Tools first
       setStatus(ev.status === 'done'
@@ -879,7 +883,7 @@
     $('toolsBox').innerHTML = '<div class="empty-state">Auto-tested tools will appear here.</div>';
     $('barFill').style.width = '0%';
     $('scoreCard').hidden = true;
-    $('dlBtn').disabled = true;
+    setDownloads(false);
     $('againBtn').style.display = 'none';
     $('cancelBtn').style.display = 'none';
     $('startBtn').style.display = '';
@@ -931,9 +935,17 @@
   $('startBtn').addEventListener('click', startAudit);
   $('cancelBtn').addEventListener('click', cancelAudit);
   $('againBtn').addEventListener('click', () => { resetUi(); $('urlInput').focus(); $('urlInput').select(); });
-  $('dlBtn').addEventListener('click', () => {
-    if (state.jobId) window.open(`/api/audit/${state.jobId}/download`, '_blank');
-  });
+  $('dlBtn').addEventListener('click', () => openReport('json'));
+  $('dlCsvBtn').addEventListener('click', () => openReport('csv'));
+  $('dlPdfBtn').addEventListener('click', () => openReport('pdf'));
+  const DL_BUTTONS = ['dlBtn', 'dlCsvBtn', 'dlPdfBtn'];
+  function setDownloads(ready) { DL_BUTTONS.forEach((id) => { $(id).disabled = !ready; }); }
+
+  function openReport(format) {
+    if (!state.jobId) return;
+    window.open(`/api/audit/${state.jobId}/download?format=${format}`, '_blank');
+  }
+
   $('urlInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') startAudit(); });
 
   // deep-link: /?url=https://example.com

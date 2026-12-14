@@ -13,10 +13,10 @@
  *   GET  /api/audit/:id?from=N    job status + progress + new events (poll)
  *   GET  /api/audit/:id/events    Server-Sent Events live stream
  *   GET  /api/audit/:id/report    final structured report (JSON)
- *   GET  /api/audit/:id/download  report as a downloadable file
+ *   GET  /api/audit/:id/download  report as JSON, CSV or PDF (?format=json|csv|pdf)
  *   POST /api/audit/:id/cancel    request a graceful abort
  *   GET  /api/reports             previously saved report files
- *   GET  /api/reports/:file       fetch any saved report file
+ *   GET  /api/reports/:file       fetch any saved report file (?format=json|csv|pdf)
  *
  * Audits run sequentially (one Chromium at a time) so the dashboard can
  * never melt the box. Dummy upload assets are generated on startup.
@@ -31,6 +31,7 @@ const express = require('express');
 
 const { auditWebsite, normalizeTarget, HARD_PAGE_CAP } = require('./auditor');
 const { ensureAssets } = require('./assets');
+const { reportToCsv, reportToPdf } = require('./report-export');
 
 const PORT = Number(process.env.PORT) || 3000;
 const REPORTS_DIR = path.join(__dirname, 'reports');
@@ -217,19 +218,38 @@ app.get('/api/audit/:id/report', (req, res) => {
   res.json(job.report);
 });
 
-app.get('/api/audit/:id/download', (req, res) => {
+/* one place that writes a report to the browser in the asked format */
+async function sendReport(res, report, baseName, format) {
+  if (format === 'csv') {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${baseName}.csv"`);
+    return res.send(reportToCsv(report));
+  }
+  if (format === 'pdf') {
+    try {
+      const buf = await reportToPdf(report);
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${baseName}.pdf"`);
+      res.setHeader('Content-Length', buf.length);
+      return res.end(buf);
+    } catch (err) {
+      console.error('[export] PDF failed:', err.message);
+      return res.status(500).json({ error: 'Could not build the PDF: ' + err.message });
+    }
+  }
+  res.setHeader('Content-Disposition', `attachment; filename="${baseName}.json"`);
+  res.type('json');
+  return res.send(JSON.stringify(report, null, 2));
+}
+
+const formatOf = (req) => String(req.query.format || 'json').toLowerCase();
+
+app.get('/api/audit/:id/download', async (req, res) => {
   const job = getJob(req, res);
   if (!job) return;
-  const file = job.reportPath;
-  if (!file || !fs.existsSync(file)) {
-    if (!job.report) return res.status(409).json({ error: `Audit is ${job.status}` });
-    const name = `audit-${job.id}.json`;
-    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
-    res.type('json');
-    return res.send(JSON.stringify(job.report, null, 2));
-  }
-  const host = (() => { try { return new URL(job.url).hostname; } catch (_) { return 'site'; } })();
-  res.download(file, `${host}-audit.json`);
+  if (!job.report) return res.status(409).json({ error: `Audit is ${job.status}` });
+  const host = (() => { try { return new URL(job.url).hostname.replace(/^www\./, ''); } catch (_) { return 'site'; } })();
+  await sendReport(res, job.report, `${host}-audit`, formatOf(req));
 });
 
 app.post('/api/audit/:id/cancel', (req, res) => {
@@ -264,13 +284,23 @@ app.get('/api/reports', (_req, res) => {
   }
 });
 
-app.get('/api/reports/:file', (req, res) => {
+app.get('/api/reports/:file', async (req, res) => {
   const name = path.basename(req.params.file);
   if (!/^[A-Za-z0-9._-]+\.json$/.test(name)) return res.status(400).json({ error: 'Bad file name' });
   const file = path.join(REPORTS_DIR, name);
   if (!fs.existsSync(file)) return res.status(404).json({ error: 'Report not found' });
-  res.type('json');
-  fs.createReadStream(file).pipe(res);
+  const format = formatOf(req);
+  if (format === 'json') {
+    res.type('json');
+    return fs.createReadStream(file).pipe(res);
+  }
+  let report;
+  try {
+    report = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (err) {
+    return res.status(422).json({ error: 'Report file is not valid JSON' });
+  }
+  await sendReport(res, report, name.replace(/\.json$/, ''), format);
 });
 
 /* ── static dashboard ── */

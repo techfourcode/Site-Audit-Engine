@@ -33,6 +33,7 @@
  */
 
 const fs = require('fs');
+const dns = require('dns').promises;
 const path = require('path');
 const { ensureAssets } = require('./assets');
 
@@ -1337,15 +1338,40 @@ async function auditWebsite(targetUrl, options = {}) {
     if (toCheck.length) {
       emit(opts.onEvent, { type: 'log', level: 'info', message: `Checking ${toCheck.length} unvisited internal link(s)…` });
     }
+    async function isBlockedUrl(rawUrl) {
+      if (process.env.ALLOW_PRIVATE_TARGETS === 'true') return false;
+      const host = new URL(rawUrl).hostname;
+      if (isBlockedPrivateHost(host)) return true;
+      if (host !== 'localhost' && host !== '127.0.0.1' && host !== '::1') {
+        const addrs = await dns.lookup(host, { all: true }).catch(() => []);
+        if (addrs.some((a) => isBlockedPrivateHost(a.address))) return true;
+      }
+      return false;
+    }
+
     for (const item of toCheck) {
       if (opts.shouldAbort()) break;
       try {
-        const resp = await context.request.get(item.url, {
-          timeout: 15000,
-          failOnStatusCode: false,
-          maxRedirects: 5,
-          headers: { 'user-agent': 'site-audit-engine/1.0' },
-        });
+        let curUrl = item.url;
+        let resp = null;
+        for (let hop = 0; hop <= 5; hop++) {
+          if (await isBlockedUrl(curUrl)) {
+            throw new Error('blocked private/metadata target');
+          }
+          resp = await context.request.get(curUrl, {
+            timeout: 15000,
+            failOnStatusCode: false,
+            maxRedirects: 0,
+            headers: { 'user-agent': 'site-audit-engine/1.0' },
+          });
+          const st = resp.status();
+          const loc = resp.headers()['location'];
+          if (st >= 300 && st < 400 && loc && hop < 5) {
+            curUrl = new URL(loc, curUrl).toString();
+            continue;
+          }
+          break;
+        }
         const st = resp.status();
         report.statusChecks.push({ url: item.url, status: st, foundOn: item.foundOn });
         if (st >= 400) {
@@ -1677,7 +1703,7 @@ function isBlockedPrivateHost(hostname) {
     }
   }
   if (!h || h === 'localhost' || h === '127.0.0.1' || h === '::1') return false;
-  if (h === '0.0.0.0' || h.startsWith('169.254.') || h.startsWith('10.') || h.startsWith('192.168.')) return true;
+  if (h === '0.0.0.0' || h === '::' || h.startsWith('169.254.') || h.startsWith('10.') || h.startsWith('192.168.')) return true;
   if (/^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
   if (h.includes(':') && (h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd'))) return true;
   return false;

@@ -189,8 +189,29 @@ async function main() {
       if (fs.existsSync(tempReportPath)) fs.unlinkSync(tempReportPath);
     }
 
+    // 7. CLI --fail-under flag: failing threshold, passing threshold, and bad value
+    const runCli = (extraArgs) =>
+      new Promise((resolve, reject) => {
+        const cli = spawn(
+          process.execPath,
+          [path.join(__dirname, '..', 'auditor.js'), BASE_URL, '--max-pages=3', '--no-save', '--quiet', ...extraArgs],
+          { stdio: 'ignore' }
+        );
+        cli.on('error', reject);
+        cli.on('close', resolve);
+      });
+
+    const failCode = await runCli(['--fail-under', '95']);
+    assert.strictEqual(failCode, 3, `expected CLI --fail-under 95 to exit 3, got ${failCode}`);
+
+    const passCode = await runCli(['--fail-under=50']);
+    assert.strictEqual(passCode, 2, `expected CLI --fail-under=50 to exit 2 (broken links, not threshold 3), got ${passCode}`);
+
+    const badCode = await runCli(['--fail-under=abc']);
+    assert.strictEqual(badCode, 1, `expected CLI --fail-under=abc to exit 1, got ${badCode}`);
+
     console.log(
-      `PASS: site=${report.summary.score} (${report.summary.grade}), pages=${report.pages.length}, csv=${csv.length} chars, pdf=${pdf.length} bytes, server=ok`
+      `PASS: site=${report.summary.score} (${report.summary.grade}), pages=${report.pages.length}, csv=${csv.length} chars, pdf=${pdf.length} bytes, server=ok, cli=ok`
     );
   } finally {
     child.kill();

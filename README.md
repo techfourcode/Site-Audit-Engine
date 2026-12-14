@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="logo/icons/mark-512-ink.png" alt="SiteAudit" width="80">
+</p>
+
 # SiteAudit Engine
 
 A **universal, dynamic Website Audit & Functional Tool-Testing Engine** built with
@@ -119,6 +123,7 @@ Markdown summary is sent to the chat.
 ├── assets.js             generates assets/sample.{txt,png,pdf} on startup
 ├── assets/               dummy upload files (auto-created, safe to delete)
 ├── reports/              <domain>-<timestamp>.json audit reports
+├── logo/                 logo kit — marks, lockups, icons, USAGE.md
 ├── test/site-server.js   zero-dep fixture site with every audit branch
 └── .env                  PORT, MAX_PAGES_DEFAULT, HEADLESS, TELEGRAM_*
 ```

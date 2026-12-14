@@ -223,7 +223,9 @@ async function main() {
       fs.writeFileSync(basePath, JSON.stringify(baseReport), 'utf8');
       fs.writeFileSync(headPath, JSON.stringify(headReport), 'utf8');
 
-      const browser = await chromium.launch();
+      const browser = await chromium.launch({
+        args: ['--no-sandbox', '--disable-dev-shm-usage'],
+      });
       try {
         const page = await browser.newPage();
         await page.goto(SERVER_URL, { waitUntil: 'networkidle' });

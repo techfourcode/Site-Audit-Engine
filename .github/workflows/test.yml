@@ -18,3 +18,13 @@ jobs:
       - run: npm ci
       - run: npx playwright install chromium --with-deps
       - run: npm test
+      - name: Docker build and healthcheck
+        run: |
+          docker build -t site-audit-engine .
+          docker run -d --name sae -p 3000:3000 site-audit-engine
+          trap "docker rm -f sae" EXIT
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:3000/api/health; then exit 0; fi
+            sleep 1
+          done
+          exit 1

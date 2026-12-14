@@ -136,6 +136,7 @@ Markdown summary is sent to the chat.
 ├── assets/               dummy upload files (auto-created, safe to delete)
 ├── reports/              <domain>-<timestamp>.json audit reports
 ├── logo/                 logo kit — marks, lockups, icons, USAGE.md
+├── screenshots/          dashboard screenshots used in README.md
 ├── test/site-server.js   zero-dep fixture site with every audit branch
 └── .env                  PORT, MAX_PAGES_DEFAULT, HEADLESS, TELEGRAM_*
 ```

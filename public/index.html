@@ -348,6 +348,9 @@
         <option value="50">Depth: 50 pages</option>
         <option value="1000">Depth: All (max 1000)</option>
       </select>
+      <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);cursor:pointer;white-space:nowrap">
+        <input type="checkbox" id="mobileToggle" /> Mobile
+      </label>
       <button id="startBtn" class="btn-primary">Start Audit</button>
       <button id="cancelBtn" class="btn-danger">Cancel</button>
       <button id="againBtn" class="btn-green">New Audit</button>
@@ -1063,7 +1066,7 @@
       const res = await fetch('/api/audit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: raw, maxPages }),
+        body: JSON.stringify({ url: raw, maxPages, mobile: $('mobileToggle').checked }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'request failed');

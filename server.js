@@ -84,6 +84,7 @@ async function pump() {
   try {
     const report = await auditWebsite(job.url, {
       maxPages: job.maxPages,
+      mobile: job.mobile,
       headless: process.env.HEADLESS !== 'false',
       saveReport: true,
       notify: true,

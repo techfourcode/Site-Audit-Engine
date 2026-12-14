@@ -199,3 +199,5 @@ Or run with Docker Compose:
 ```bash
 docker compose up -d
 ```
+
+Set `AUDIT_TOKEN=<secret>` to require bearer/header auth on `/api/*` (except `/api/health`). Private and cloud-metadata IP targets are blocked by default; set `ALLOW_PRIVATE_TARGETS=true` to allow them.

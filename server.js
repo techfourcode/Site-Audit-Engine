@@ -23,6 +23,7 @@
  */
 
 require('dotenv').config();
+const dns = require('dns').promises;
 
 const fs = require('fs');
 const path = require('path');
@@ -41,6 +42,29 @@ const DEFAULT_MAX_PAGES = clampMaxPages(process.env.MAX_PAGES_DEFAULT) || 10;
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '64kb' }));
+
+const AUDIT_TOKEN = (process.env.AUDIT_TOKEN || '').trim();
+if (AUDIT_TOKEN) {
+  app.use('/api', (req, res, next) => {
+    if (req.path === '/health') return next();
+    const auth = req.headers.authorization || '';
+    const token = auth.startsWith('Bearer ')
+      ? auth.slice(7).trim()
+      : (req.headers['x-audit-token'] || req.query.token || '').toString().trim();
+    if (token !== AUDIT_TOKEN) return res.status(401).json({ error: 'Unauthorized' });
+    next();
+  });
+}
+
+function isBlockedPrivateHost(hostname) {
+  let h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (h.startsWith('::ffff:')) h = h.slice(7);
+  if (!h || h === 'localhost' || h === '127.0.0.1' || h === '::1') return false;
+  if (h === '0.0.0.0' || h.startsWith('169.254.') || h.startsWith('10.') || h.startsWith('192.168.')) return true;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
+  if (h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd')) return true;
+  return false;
+}
 
 /* ── boot: assets + reports dir ── */
 const assets = ensureAssets();
@@ -120,11 +144,23 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, uptime: process.uptime(), jobs: jobs.size, running: running ? running.id : null });
 });
 
-app.post('/api/audit', (req, res) => {
+app.post('/api/audit', async (req, res) => {
   const body = req.body || {};
   let url;
   try {
     url = normalizeTarget(body.url);
+    if (process.env.ALLOW_PRIVATE_TARGETS !== 'true') {
+      const host = new URL(url).hostname;
+      if (isBlockedPrivateHost(host)) {
+        return res.status(400).json({ error: 'Target host is a private or metadata IP address' });
+      }
+      if (host !== 'localhost' && host !== '127.0.0.1' && host !== '::1') {
+        const addrs = await dns.lookup(host, { all: true }).catch(() => []);
+        if (addrs.some((a) => isBlockedPrivateHost(a.address))) {
+          return res.status(400).json({ error: 'Target host resolves to a private or metadata IP address' });
+        }
+      }
+    }
   } catch (err) {
     return res.status(400).json({ error: err.message });
   }

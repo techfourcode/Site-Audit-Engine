@@ -193,12 +193,21 @@ async function main() {
       // Compare view in dashboard
       const baseReport = JSON.parse(jsonText);
       const headReport = JSON.parse(jsonText);
+      baseReport.targetUrl = 'http://127.0.0.1:18099/';
+      headReport.targetUrl = 'http://127.0.0.1:18099/v2';
       baseReport.summary.score = 70;
       headReport.summary.score = 75;
       baseReport.pages[0].score = 70;
       baseReport.pages[0].scoreDeductions = [{ label: 'no meta description', points: 3 }];
       headReport.pages[0].score = 75;
       headReport.pages[0].scoreDeductions = [{ label: 'CLS 0.300', points: 10 }];
+      baseReport.brokenLinks = [{ url: 'http://127.0.0.1:18099/old-dead' }];
+      headReport.brokenLinks = [{ url: 'http://127.0.0.1:18099/new-dead' }];
+      headReport.pages.push({
+        url: 'http://127.0.0.1:18099/added.html',
+        score: 90,
+        scoreDeductions: [{ label: 'no viewport', points: 3 }],
+      });
       fs.writeFileSync(basePath, JSON.stringify(baseReport), 'utf8');
       fs.writeFileSync(headPath, JSON.stringify(headReport), 'utf8');
 
@@ -216,9 +225,13 @@ async function main() {
         await page.click('#cmpBtn');
         await page.waitForSelector('#compareResult .cmp-cards');
         const cmpText = await page.textContent('#compareResult');
+        assert(cmpText.includes('Different target URLs:'), 'missing target URL mismatch warning');
         assert(cmpText.includes('70 → 75 (+5)'), `unexpected site delta: ${cmpText}`);
         assert(cmpText.includes('no meta description'), 'missing fixed issue in compare view');
         assert(cmpText.includes('CLS 0.300'), 'missing regression in compare view');
+        assert(cmpText.includes('broken link: /old-dead'), 'missing fixed broken link');
+        assert(cmpText.includes('broken link: /new-dead'), 'missing new broken link');
+        assert(cmpText.includes('/added.html (new): no viewport'), 'missing new page issue');
       } finally {
         await browser.close();
       }

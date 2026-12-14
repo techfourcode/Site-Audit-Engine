@@ -174,4 +174,4 @@ npm test
 
 `test/run-test.js` starts the fixture site, runs `auditWebsite`, checks page scores and deduction reasons, verifies JSON/CSV/PDF exports, and tests `server.js` routes (`/api/health`, icons, and report downloads). GitHub Actions runs `npm test` automatically on every push and pull request to `master` (`.github/workflows/test.yml`).
 
-For CI gates, `auditor.js` also supports `--fail-under <score>` (or `--fail-under=<score>`), exiting with code `3` if the site score is below the threshold and `1` if the value is missing or invalid. Use `--mobile` (or the **Mobile** toggle in the dashboard) to audit with a `390×844` touch viewport, and use the **Compare** tab in the dashboard to diff two saved reports.
+For CI gates, `auditor.js` also supports `--fail-under <score>` (or `--fail-under=<score>`), exiting with code `3` if the site score is below the threshold and `1` if the value is missing or invalid. Use `--mobile` (or the **Mobile** toggle in the dashboard) to audit with a `390×844` touch viewport, `--concurrency <1-8>` (default `3`) to control parallel page workers, and the **Compare** tab in the dashboard to diff two saved reports.

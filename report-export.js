@@ -122,6 +122,9 @@ const STYLE = `
   body { font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif; color: #0a0a0a;
          font-size: 10.5pt; line-height: 1.45; margin: 0; }
   h1 { font-size: 19pt; letter-spacing: -.02em; margin: 0 0 2px; font-weight: 600; }
+  .brand { display: flex; align-items: center; gap: 9px; margin-bottom: 16px; }
+  .brand svg { display: block; }
+  .brand span { font-size: 11pt; font-weight: 600; letter-spacing: -.01em; }
   h2 { font-size: 9pt; text-transform: uppercase; letter-spacing: .09em; color: #737373;
        font-weight: 600; margin: 20px 0 7px; }
   .muted { color: #737373; }
@@ -186,6 +189,15 @@ function reportToHtml(report) {
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${STYLE}</style></head><body>
     <div class="head">
+      <div class="brand">
+        <svg width="24" height="23" viewBox="38 40 180 176" fill="#0a0a0a" aria-hidden="true">
+          <rect x="38" y="144" width="44" height="72" rx="8"/>
+          <rect x="106" y="104" width="44" height="112" rx="8"/>
+          <rect x="174" y="136" width="44" height="80" rx="8"/>
+          <rect x="174" y="40" width="44" height="40" rx="8"/>
+        </svg>
+        <span>SiteAudit Engine</span>
+      </div>
       <h1>Site audit report</h1>
       <div class="target">${esc(report.targetUrl || '')}</div>
       <div class="muted">${esc(new Date(when).toLocaleString())} · ${pages.length} page(s) · ${((report.durationMs || 0) / 1000).toFixed(1)}s</div>

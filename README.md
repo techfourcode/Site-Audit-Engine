@@ -186,3 +186,10 @@ Build and run the dashboard in a container with Node 20 and Playwright Chromium:
 docker build -t site-audit-engine .
 docker run --rm -p 3000:3000 -v $(pwd)/reports:/app/reports site-audit-engine
 ```
+
+Or pull the prebuilt image from GitHub Container Registry:
+
+```bash
+docker pull ghcr.io/techfourcode/site-audit-engine:latest
+docker run --rm -p 3000:3000 -v $(pwd)/reports:/app/reports ghcr.io/techfourcode/site-audit-engine:latest
+```

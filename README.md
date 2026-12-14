@@ -4,6 +4,8 @@
 
 # SiteAudit Engine
 
+[![Test](https://github.com/techfourcode/Site-Audit-Engine/actions/workflows/test.yml/badge.svg)](https://github.com/techfourcode/Site-Audit-Engine/actions/workflows/test.yml)
+
 A **universal, dynamic Website Audit & Functional Tool-Testing Engine** built with
 **Node.js + Express + Playwright**. Point it at *any* URL — via CLI, the web
 dashboard, or (optionally) a Telegram bot — and it will:

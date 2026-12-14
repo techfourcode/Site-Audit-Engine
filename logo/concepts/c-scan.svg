@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="SiteAudit concept C, a page swept by a scan bar">
+  <title>Scan — a page with a scan bar crossing it</title>
+  <g fill="none" stroke="#000" stroke-width="20">
+    <!-- page outline, broken where the scan bar crosses it -->
+    <path d="M56 118 L56 80 A24 24 0 0 1 80 56 L176 56 A24 24 0 0 1 200 80 L200 118"/>
+    <path d="M200 146 L200 176 A24 24 0 0 1 176 200 L80 200 A24 24 0 0 1 56 176 L56 146"/>
+  </g>
+  <rect x="30" y="118" width="196" height="28" fill="#000"/>
+</svg>

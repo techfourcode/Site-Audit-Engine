@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="SiteAudit mark">
+  <title>SiteAudit mark — one colour</title>
+  <!-- Master. 3 bars on one baseline; the tallest bar has lost its top (the points the audit found). -->
+  <g fill="#0A0A0A">
+    <rect x="38" y="144" width="44" height="72" rx="8"/>
+    <rect x="106" y="104" width="44" height="112" rx="8"/>
+    <rect x="174" y="136" width="44" height="80" rx="8"/>
+    <rect x="174" y="40" width="44" height="40" rx="8"/>
+  </g>
+</svg>

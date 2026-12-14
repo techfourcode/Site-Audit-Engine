@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="SiteAudit app icon">
+  <title>SiteAudit — app icon</title>
+  <!-- 58 % mark inside a dark tile. No transparency; apple-touch and store icons need a solid tile. -->
+  <rect width="512" height="512" rx="115" fill="#0A0A0A"/>
+  <g transform="translate(44.8 45) scale(1.65)">
+    <g fill="#FFFFFF">
+      <rect x="38" y="144" width="44" height="72" rx="8"/>
+      <rect x="106" y="104" width="44" height="112" rx="8"/>
+      <rect x="174" y="136" width="44" height="80" rx="8"/>
+      <rect x="174" y="40" width="44" height="40" rx="8"/>
+    </g>
+  </g>
+</svg>

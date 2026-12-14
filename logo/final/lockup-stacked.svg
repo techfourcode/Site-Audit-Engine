@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 372" width="480" height="372" role="img" aria-label="SiteAudit">
+  <title>SiteAudit — stacked lockup</title>
+  <!-- The wordmark uses Geist (SIL OFL). It must be outlined before final handover. -->
+  <g transform="translate(144 0) scale(0.75)">
+    <g fill="#0A0A0A">
+      <rect x="38" y="144" width="44" height="72" rx="8"/>
+      <rect x="106" y="104" width="44" height="112" rx="8"/>
+      <rect x="174" y="136" width="44" height="80" rx="8"/>
+      <rect x="174" y="40" width="44" height="40" rx="8"/>
+    </g>
+  </g>
+  <text x="240" y="316" text-anchor="middle" font-family="Geist, system-ui, -apple-system, Segoe UI, sans-serif"
+        font-size="72" font-weight="600" letter-spacing="-2" fill="#0A0A0A">SiteAudit</text>
+</svg>

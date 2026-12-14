@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="SiteAudit mark">
+  <title>SiteAudit mark — reversed</title>
+  <!-- Reversed: white, thinned by 2 units (44 → 42) so it does not look fat on dark. -->
+  <g fill="#FFFFFF">
+    <rect x="39" y="144" width="42" height="72" rx="8"/>
+    <rect x="107" y="104" width="42" height="112" rx="8"/>
+    <rect x="175" y="136" width="42" height="80" rx="8"/>
+    <rect x="175" y="40" width="42" height="40" rx="8"/>
+  </g>
+</svg>

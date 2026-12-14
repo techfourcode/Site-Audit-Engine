@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="SiteAudit mark, small size">
+  <title>SiteAudit mark — 16 px cut</title>
+  <!-- Small cut: no cap, 3 bars only, thicker and wider spaced so they stay apart at 16 px. -->
+  <g fill="#0A0A0A">
+    <rect x="26" y="120" width="56" height="96" rx="10"/>
+    <rect x="100" y="72" width="56" height="144" rx="10"/>
+    <rect x="174" y="96" width="56" height="120" rx="10"/>
+  </g>
+</svg>

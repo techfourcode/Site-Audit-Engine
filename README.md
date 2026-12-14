@@ -8,6 +8,12 @@ dashboard, or (optionally) a Telegram bot — and it will:
 - 🔗 **Detect broken links** (internal 4xx/5xx, including unvisited/asset links)
 - ⚠️ **Capture JavaScript runtime errors** — uncaught exceptions + `console.error`
 - 🌐 **Log failed network requests** (4xx/5xx assets & API calls)
+- ⚡ **Measure speed / Core Web Vitals per page** — TTFB, FCP, LCP and CLS,
+  collected from the first frame of every load
+- 🎯 **Score every page and the whole site out of 100**, with a grade
+  (`excellent · good · needs work · poor`)
+- 🤖 **Check `robots.txt` and `sitemap.xml`** — missing file, `Disallow: /`,
+  sitemap pages the crawl never reached, crawled pages missing from the sitemap
 - 📈 **Audit SEO / structure** — title, meta description, viewport, canonical, `h1`,
   broken `<img>` (`naturalWidth === 0`), images missing `alt`, `html[lang]`
 - ♿ **Light accessibility checks** — inputs without labels, buttons without names
@@ -22,6 +28,25 @@ dashboard, or (optionally) a Telegram bot — and it will:
 - 📮 Sends an optional **Telegram Markdown alert** when issues are found
 
 ---
+
+## Score
+
+Every page starts at **100**. Fixed deductions apply, so the number is stable
+between runs:
+
+| Problem | Points off |
+|---|---|
+| HTTP error or page crash | −40 |
+| Each JS error (max 3) | −5 |
+| Each failed request (max 3) | −3 |
+| Each missing SEO item (max 6) | −3 |
+| Each broken image (max 2) | −5 |
+| Each accessibility problem (max 5) | −2 |
+| Each broken tool (max 2) | −15 |
+| LCP over 2.5 s / 4 s | −5 / −10 |
+| CLS over 0.1 / 0.25 | −5 / −10 |
+
+The **site score** is the average page score, minus 2 per broken link (max 10).
 
 ## Quick start
 

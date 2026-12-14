@@ -443,6 +443,20 @@
   "use strict";
   const $ = (id) => document.getElementById(id);
 
+  async function apiFetch(url, opts = {}) {
+    const token = localStorage.getItem('sae_token') || '';
+    const headers = { ...(opts.headers || {}), ...(token ? { 'x-audit-token': token } : {}) };
+    let res = await fetch(url, { ...opts, headers });
+    if (res.status === 401) {
+      const entered = window.prompt('Enter AUDIT_TOKEN to access the dashboard API:');
+      if (entered) {
+        localStorage.setItem('sae_token', entered.trim());
+        res = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), 'x-audit-token': entered.trim() } });
+      }
+    }
+    return res;
+  }
+
   const state = {
     jobId: null, status: 'idle', lastSeq: 0, es: null, pollTimer: null,
     startedAt: 0, timer: null, gotFinal: false, finalHandled: false,
@@ -752,7 +766,7 @@
   async function loadReports() {
     const box = $('reportsBox');
     try {
-      const res = await fetch('/api/reports');
+      const res = await apiFetch('/api/reports');
       const data = await res.json();
       const list = data.reports || [];
       if (!list.length) { box.innerHTML = '<div class="empty-state">No reports saved yet.</div>'; return; }
@@ -774,7 +788,7 @@
     const baseSel = $('cmpBase');
     const headSel = $('cmpHead');
     try {
-      const res = await fetch('/api/reports');
+      const res = await apiFetch('/api/reports');
       const data = await res.json();
       const list = data.reports || [];
       if (list.length < 2) {
@@ -952,8 +966,8 @@
     $('compareResult').innerHTML = '<div class="empty-state">Comparing…</div>';
     try {
       const [bRes, hRes] = await Promise.all([
-        fetch('/api/reports/' + encodeURIComponent(bFile)),
-        fetch('/api/reports/' + encodeURIComponent(hFile)),
+        apiFetch('/api/reports/' + encodeURIComponent(bFile)),
+        apiFetch('/api/reports/' + encodeURIComponent(hFile)),
       ]);
       const [base, head] = await Promise.all([bRes.json(), hRes.json()]);
       renderComparison(base, head, bFile, hFile);
@@ -1064,7 +1078,8 @@
   function startStreams() {
     stopStreams();
     try {
-      const es = new EventSource(`/api/audit/${state.jobId}/events?from=${state.lastSeq}`);
+      const tok = localStorage.getItem('sae_token') || '';
+      const es = new EventSource(`/api/audit/${state.jobId}/events?from=${state.lastSeq}${tok ? '&token=' + encodeURIComponent(tok) : ''}`);
       state.es = es;
       es.onmessage = (m) => {
         try { handleEvent(JSON.parse(m.data)); } catch (_) {}
@@ -1147,7 +1162,7 @@
     log('info', `Requesting audit of ${raw} (depth ${maxPages === '1000' ? 'all' : maxPages + ' pages'})…`);
 
     try {
-      const res = await fetch('/api/audit', {
+      const res = await apiFetch('/api/audit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: raw, maxPages, mobile: $('mobileToggle').checked }),

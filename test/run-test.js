@@ -327,6 +327,55 @@ async function main() {
       if (jobData.reportPath && fs.existsSync(jobData.reportPath)) {
         fs.unlinkSync(jobData.reportPath);
       }
+
+      // Blocked private/metadata IP target (including IPv6-mapped IPv4)
+      for (const badUrl of ['http://169.254.169.254/latest/meta-data/', 'http://[::ffff:169.254.169.254]/']) {
+        const blockedRes = await new Promise((resolve, reject) => {
+          const payload = JSON.stringify({ url: badUrl });
+          const req = http.request(
+            `${SERVER_URL}/api/audit`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Content-Length': Buffer.byteLength(payload),
+              },
+            },
+            (res) => {
+              res.resume();
+              res.on('end', () => resolve(res.statusCode));
+            }
+          );
+          req.on('error', reject);
+          req.write(payload);
+          req.end();
+        });
+        assert.strictEqual(blockedRes, 400, `${badUrl} should be rejected with 400`);
+      }
+
+      // Optional AUDIT_TOKEN auth (401 without token, 200 with Bearer token, /api/health always 200)
+      const authPort = 13001;
+      const authUrl = `http://127.0.0.1:${authPort}`;
+      const authProc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+        env: { ...process.env, PORT: String(authPort), AUDIT_TOKEN: 'secret-test-token' },
+        stdio: 'ignore',
+      });
+      try {
+        await waitForServer(`${authUrl}/api/health`);
+        const unauth = await fetchBuffer(`${authUrl}/api/reports`);
+        assert.strictEqual(unauth.status, 401, 'expected 401 without AUDIT_TOKEN');
+        const authed = await new Promise((resolve, reject) => {
+          http
+            .get(`${authUrl}/api/reports`, { headers: { Authorization: 'Bearer secret-test-token' } }, (res) => {
+              res.resume();
+              res.on('end', () => resolve(res.statusCode));
+            })
+            .on('error', reject);
+        });
+        assert.strictEqual(authed, 200, 'expected 200 with valid Bearer AUDIT_TOKEN');
+      } finally {
+        authProc.kill();
+      }
     } finally {
       serverProc.kill();
       for (const p of [tempReportPath, basePath, headPath]) {

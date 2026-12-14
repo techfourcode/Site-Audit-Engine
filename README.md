@@ -163,3 +163,13 @@ console.log(report.summary);
   probed with lightweight HTTP requests instead of being loaded.
 - Audits run **server-side** in headless Chromium — the dashboard machine never
   needs to reach the target directly from the browser.
+
+## Tests & CI
+
+Run the end-to-end test suite:
+
+```bash
+npm test
+```
+
+`test/run-test.js` starts the fixture site, runs `auditWebsite`, checks page scores and deduction reasons, verifies JSON/CSV/PDF exports, and tests `server.js` routes (`/api/health`, icons, and report downloads). GitHub Actions runs `npm test` automatically on every push and pull request to `master` (`.github/workflows/test.yml`).

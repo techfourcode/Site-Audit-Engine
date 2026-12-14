@@ -9,7 +9,7 @@ const http = require('http');
 const { chromium } = require('playwright');
 
 const { auditWebsite } = require('../auditor');
-const { reportToCsv, reportToPdf } = require('../report-export');
+const { reportToCsv, reportToHtml, reportToPdf } = require('../report-export');
 
 const PORT = 18099;
 const BASE_URL = `http://127.0.0.1:${PORT}/`;
@@ -195,6 +195,8 @@ async function main() {
       const headReport = JSON.parse(jsonText);
       baseReport.targetUrl = 'http://127.0.0.1:18099/';
       headReport.targetUrl = 'http://127.0.0.1:18099/v2';
+      baseReport.viewport = 'desktop';
+      headReport.viewport = 'mobile';
       baseReport.summary.score = 70;
       headReport.summary.score = 75;
       baseReport.pages[0].score = 70;
@@ -231,6 +233,7 @@ async function main() {
         await page.waitForSelector('#compareResult .cmp-cards');
         const cmpText = await page.textContent('#compareResult');
         assert(cmpText.includes('Different target URLs:'), 'missing target URL mismatch warning');
+        assert(cmpText.includes('desktop → mobile'), 'missing viewport label in compare view');
         assert(cmpText.includes('70 → 75 (+5)'), `unexpected site delta: ${cmpText}`);
         assert(cmpText.includes('no meta description'), 'missing fixed issue in compare view');
         assert(cmpText.includes('CLS 0.300'), 'missing regression in compare view');
@@ -240,6 +243,46 @@ async function main() {
         assert(cmpText.includes('/added.html (new): no viewport'), 'missing new page issue');
       } finally {
         await browser.close();
+      }
+
+      // POST /api/audit with mobile: true
+      const postRes = await new Promise((resolve, reject) => {
+        const payload = JSON.stringify({ url: BASE_URL, maxPages: 2, mobile: true });
+        const req = http.request(
+          `${SERVER_URL}/api/audit`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Content-Length': Buffer.byteLength(payload),
+            },
+          },
+          (res) => {
+            const chunks = [];
+            res.on('data', (c) => chunks.push(c));
+            res.on('end', () =>
+              resolve({ status: res.statusCode, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) })
+            );
+          }
+        );
+        req.on('error', reject);
+        req.write(payload);
+        req.end();
+      });
+      assert.strictEqual(postRes.status, 202, 'POST /api/audit status');
+      let jobData;
+      const pollStart = Date.now();
+      while (Date.now() - pollStart < 30000) {
+        const poll = await fetchBuffer(`${SERVER_URL}/api/audit/${postRes.body.id}`);
+        jobData = JSON.parse(poll.body.toString('utf8'));
+        if (jobData.status === 'done' || jobData.status === 'error') break;
+        await new Promise((r) => setTimeout(r, 300));
+      }
+      assert.strictEqual(jobData.status, 'done', `POST /api/audit job status: ${jobData.status}`);
+      const savedMobile = JSON.parse(fs.readFileSync(jobData.reportPath, 'utf8'));
+      assert.strictEqual(savedMobile.viewport, 'mobile', 'POST /api/audit mobile viewport');
+      if (jobData.reportPath && fs.existsSync(jobData.reportPath)) {
+        fs.unlinkSync(jobData.reportPath);
       }
     } finally {
       serverProc.kill();
@@ -274,6 +317,7 @@ async function main() {
     const mobileReport = await auditWebsite(BASE_URL, { maxPages: 2, headless: true, mobile: true });
     assert(mobileReport.pages.length >= 1, 'mobile audit returned no pages');
     assert.strictEqual(mobileReport.viewport, 'mobile', 'mobile report viewport should be mobile');
+    assert(reportToHtml(mobileReport).includes('· mobile ·'), 'PDF HTML missing mobile viewport label');
 
     console.log(
       `PASS: site=${report.summary.score} (${report.summary.grade}), pages=${report.pages.length}, csv=${csv.length} chars, pdf=${pdf.length} bytes, server=ok, cli=ok`

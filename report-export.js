@@ -200,7 +200,7 @@ function reportToHtml(report) {
       </div>
       <h1>Site audit report</h1>
       <div class="target">${esc(report.targetUrl || '')}</div>
-      <div class="muted">${esc(new Date(when).toLocaleString())} · ${pages.length} page(s) · ${((report.durationMs || 0) / 1000).toFixed(1)}s</div>
+      <div class="muted">${esc(new Date(when).toLocaleString())} · ${esc(report.viewport || 'desktop')} · ${pages.length} page(s) · ${((report.durationMs || 0) / 1000).toFixed(1)}s</div>
     </div>
 
     <div class="score-row">

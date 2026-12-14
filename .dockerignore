@@ -1,0 +1,9 @@
+node_modules/
+reports/
+assets/
+logo/
+test/
+.github/
+.env
+*.log
+.git/

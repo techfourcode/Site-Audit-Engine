@@ -1172,6 +1172,23 @@ async function auditWebsite(targetUrl, options = {}) {
         : 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
     });
     context._auditOrigin = origin;
+    if (process.env.ALLOW_PRIVATE_TARGETS !== 'true') {
+      await context.route('**/*', (route) => {
+        try {
+          let h = new URL(route.request().url()).hostname.toLowerCase().replace(/^\[|\]$/g, '');
+          if (h.startsWith('::ffff:')) h = h.slice(7);
+          const blocked =
+            h === '0.0.0.0' ||
+            h.startsWith('169.254.') ||
+            h.startsWith('10.') ||
+            h.startsWith('192.168.') ||
+            /^172\.(1[6-9]|2\d|3[01])\./.test(h) ||
+            (h.includes(':') && h !== '::1' && (h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd')));
+          if (blocked) return route.abort('blockedbyclient');
+        } catch (_) {}
+        return route.continue();
+      });
+    }
     await context.addInitScript(CWV_INIT_SCRIPT);
 
     const queue = [{ url: normalized, referrer: null }];

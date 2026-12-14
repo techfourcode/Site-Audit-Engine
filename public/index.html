@@ -770,13 +770,16 @@
       const data = await res.json();
       const list = data.reports || [];
       if (!list.length) { box.innerHTML = '<div class="empty-state">No reports saved yet.</div>'; return; }
+      const tok = localStorage.getItem('sae_token') || '';
+      const qTok = tok ? (tok ? `?token=${encodeURIComponent(tok)}` : '') : '';
+      const aTok = tok ? `&token=${encodeURIComponent(tok)}` : '';
       box.innerHTML = list.map((r) => `
         <div class="report-row">
           <span class="fname">${esc(r.file)}</span>
           <span class="fmeta">${(r.size / 1024).toFixed(1)} KB · ${new Date(r.mtime).toLocaleString()}</span>
-          <a href="/api/reports/${encodeURIComponent(r.file)}" download>JSON</a>
-          <a href="/api/reports/${encodeURIComponent(r.file)}?format=csv">CSV</a>
-          <a href="/api/reports/${encodeURIComponent(r.file)}?format=pdf">PDF</a>
+          <a href="/api/reports/${encodeURIComponent(r.file)}${qTok}" download>JSON</a>
+          <a href="/api/reports/${encodeURIComponent(r.file)}?format=csv${aTok}">CSV</a>
+          <a href="/api/reports/${encodeURIComponent(r.file)}?format=pdf${aTok}">PDF</a>
         </div>`).join('');
     } catch (_) {
       box.innerHTML = '<div class="empty-state">Could not load reports.</div>';

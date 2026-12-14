@@ -328,6 +328,29 @@ async function main() {
         fs.unlinkSync(jobData.reportPath);
       }
 
+      // Domain names starting with fc/fd must NOT be blocked; IPv6 fc00::/fd00:: must be blocked
+      const fcDomainRes = await new Promise((resolve, reject) => {
+        const payload = JSON.stringify({ url: 'https://fdic.gov/' });
+        const req = http.request(
+          `${SERVER_URL}/api/audit`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Content-Length': Buffer.byteLength(payload),
+            },
+          },
+          (res) => {
+            res.resume();
+            res.on('end', () => resolve(res.statusCode));
+          }
+        );
+        req.on('error', reject);
+        req.write(payload);
+        req.end();
+      });
+      assert.strictEqual(fcDomainRes, 202, 'fdic.gov should not be blocked as IPv6 fd00::');
+
       // Blocked private/metadata IP target (including IPv6-mapped IPv4)
       for (const badUrl of ['http://169.254.169.254/latest/meta-data/', 'http://[::ffff:169.254.169.254]/']) {
         const blockedRes = await new Promise((resolve, reject) => {

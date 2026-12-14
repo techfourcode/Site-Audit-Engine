@@ -62,7 +62,7 @@ function isBlockedPrivateHost(hostname) {
   if (!h || h === 'localhost' || h === '127.0.0.1' || h === '::1') return false;
   if (h === '0.0.0.0' || h.startsWith('169.254.') || h.startsWith('10.') || h.startsWith('192.168.')) return true;
   if (/^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
-  if (h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd')) return true;
+  if (h.includes(':') && (h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd'))) return true;
   return false;
 }
 

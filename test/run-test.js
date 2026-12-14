@@ -144,6 +144,7 @@ async function main() {
     const headName = '__test-head.json';
     const basePath = path.join(reportsDir, baseName);
     const headPath = path.join(reportsDir, headName);
+    const beforeReports = new Set(fs.existsSync(reportsDir) ? fs.readdirSync(reportsDir) : []);
 
     try {
       await waitForServer(`${SERVER_URL}/api/health`);
@@ -256,8 +257,13 @@ async function main() {
           assert(issuesText.includes(owner), `dashboard Issues tab missing owner group: ${owner}`);
         }
         assert(issuesText.includes('slow TTFB'), 'dashboard Issues tab missing slow TTFB');
-        assert(issuesText.includes('Broken link: 404'), 'dashboard Issues tab missing broken link');
-        assert(!issuesText.includes('Broken link: 404') || issuesText.includes('127.0.0.1:18099/'), 'broken link missing foundOn URL');
+        const brokenRowText = await page.evaluate(() => {
+          const rows = [...document.querySelectorAll('#issuesBox li, #issuesBox .issue, #issuesBox tr')];
+          const match = rows.find((r) => r.textContent.includes('Broken link: 404'));
+          return match ? match.textContent : '';
+        });
+        assert(brokenRowText.includes('Broken link: 404'), 'dashboard Issues tab missing broken link row');
+        assert(brokenRowText.includes('127.0.0.1:18099/'), `broken link row missing source URL: ${brokenRowText}`);
       } finally {
         await browser.close();
       }
@@ -305,6 +311,13 @@ async function main() {
       serverProc.kill();
       for (const p of [tempReportPath, basePath, headPath]) {
         if (fs.existsSync(p)) fs.unlinkSync(p);
+      }
+      if (fs.existsSync(reportsDir)) {
+        for (const f of fs.readdirSync(reportsDir)) {
+          if (!beforeReports.has(f) && f.endsWith('.json')) {
+            fs.unlinkSync(path.join(reportsDir, f));
+          }
+        }
       }
     }
 

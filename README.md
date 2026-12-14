@@ -6,6 +6,16 @@
 
 [![Test](https://github.com/techfourcode/Site-Audit-Engine/actions/workflows/test.yml/badge.svg)](https://github.com/techfourcode/Site-Audit-Engine/actions/workflows/test.yml)
 
+## Screenshots
+
+| Dashboard | Live log |
+| --- | --- |
+| ![Dashboard](screenshots/dash-idle.png) | ![Live log](screenshots/dash-log.png) |
+
+| Pages & scores | Issues by owner |
+| --- | --- |
+| ![Pages](screenshots/dash-pages.png) | ![Issues](screenshots/dash-issues.png) |
+
 A **universal, dynamic Website Audit & Functional Tool-Testing Engine** built with
 **Node.js + Express + Playwright**. Point it at *any* URL — via CLI, the web
 dashboard, or (optionally) a Telegram bot — and it will:

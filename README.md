@@ -16,6 +16,10 @@
 | --- | --- |
 | ![Pages](screenshots/dash-pages.png) | ![Issues](screenshots/dash-issues.png) |
 
+| Compare reports |
+| --- |
+| ![Compare](screenshots/dash-compare.png) |
+
 A **universal, dynamic Website Audit & Functional Tool-Testing Engine** built with
 **Node.js + Express + Playwright**. Point it at *any* URL — via CLI, the web
 dashboard, or (optionally) a Telegram bot — and it will:

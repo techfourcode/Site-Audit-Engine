@@ -70,12 +70,12 @@ function collectIssues(report) {
   const issues = [];
 
   for (const b of report.brokenLinks || []) {
-    issues.push({ group: 'Broken links', where: b.foundOn || '—', what: `${b.status || 'ERR'} ${b.url}` });
+    issues.push({ group: 'Engineering', where: b.foundOn || '—', what: `Broken link: ${b.status || 'ERR'} ${b.url}` });
   }
   for (const p of pages) {
-    for (const e of p.pageErrors || []) issues.push({ group: 'JavaScript errors', where: p.url, what: 'Uncaught: ' + e.message });
-    for (const e of p.consoleErrors || []) issues.push({ group: 'JavaScript errors', where: p.url, what: 'console.error: ' + e.text });
-    for (const r of p.failedRequests || []) issues.push({ group: 'Failed requests', where: p.url, what: `${r.status} ${r.method} ${r.url}` });
+    for (const e of p.pageErrors || []) issues.push({ group: 'Engineering', where: p.url, what: 'JS Uncaught: ' + e.message });
+    for (const e of p.consoleErrors || []) issues.push({ group: 'Engineering', where: p.url, what: 'JS console.error: ' + e.text });
+    for (const r of p.failedRequests || []) issues.push({ group: 'Engineering', where: p.url, what: `Request: ${r.status} ${r.method} ${r.url}` });
   }
   for (const p of pages) {
     const s = p.seo;
@@ -89,7 +89,7 @@ function collectIssues(report) {
     if (s.missingLang) gaps.push('missing lang');
     if (s.imagesMissingAlt) gaps.push(`${s.imagesMissingAlt} image(s) without alt`);
     (s.brokenImages || []).forEach((u) => gaps.push('broken image: ' + u));
-    if (gaps.length) issues.push({ group: 'SEO gaps', where: p.url, what: gaps.join(', ') });
+    if (gaps.length) issues.push({ group: 'SEO / Content', where: p.url, what: 'SEO: ' + gaps.join(', ') });
   }
   for (const p of pages) {
     const a = p.accessibility;
@@ -98,21 +98,22 @@ function collectIssues(report) {
     if (a.inputsWithoutLabel) gaps.push(`${a.inputsWithoutLabel} input(s) without label`);
     if (a.buttonsWithoutName) gaps.push(`${a.buttonsWithoutName} button(s) without name`);
     if (a.imagesMissingAlt) gaps.push(`${a.imagesMissingAlt} image(s) without alt`);
-    if (gaps.length) issues.push({ group: 'Accessibility gaps', where: p.url, what: gaps.join(', ') });
+    if (gaps.length) issues.push({ group: 'SEO / Content', where: p.url, what: 'A11y: ' + gaps.join(', ') });
   }
   for (const p of pages) {
     const m = p.metrics;
     if (!m) continue;
     const gaps = [];
+    if (m.ttfbMs > 800) gaps.push(`slow TTFB ${fmtMs(m.ttfbMs)}`);
     if (m.lcpMs > 2500) gaps.push(`slow LCP ${fmtMs(m.lcpMs)}`);
     if (m.cls > 0.1) gaps.push(`layout shift ${m.cls}`);
-    if (gaps.length) issues.push({ group: 'Core Web Vitals', where: p.url, what: gaps.join(', ') });
+    if (gaps.length) issues.push({ group: 'Performance', where: p.url, what: gaps.join(', ') });
   }
   if (report.robots && !report.robots.exists) {
-    issues.push({ group: 'Robots & sitemap', where: report.robots.url, what: 'robots.txt missing' });
+    issues.push({ group: 'Engineering', where: report.robots.url, what: 'robots.txt missing' });
   }
   if (report.sitemap && !report.sitemap.exists) {
-    issues.push({ group: 'Robots & sitemap', where: report.sitemap.url, what: 'sitemap missing' });
+    issues.push({ group: 'Engineering', where: report.sitemap.url, what: 'sitemap missing' });
   }
   return issues;
 }

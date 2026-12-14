@@ -123,6 +123,10 @@ async function main() {
     assert(/TTFB/.test(csv), 'CSV missing score_why deduction reasons');
 
     // 5. PDF export
+    const pdfHtml = reportToHtml(report);
+    for (const owner of ['Engineering', 'Performance', 'SEO / Content']) {
+      assert(pdfHtml.includes(owner), `PDF HTML missing owner group: ${owner}`);
+    }
     const pdf = await reportToPdf(report);
     assert(Buffer.isBuffer(pdf), 'PDF output is not a Buffer');
     assert(pdf.subarray(0, 8).toString('ascii').startsWith('%PDF-1.4'), 'PDF header invalid');

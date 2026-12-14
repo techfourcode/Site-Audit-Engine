@@ -716,37 +716,47 @@ function gradeFor(score) {
   return 'poor';
 }
 
-/** 0-100 for one page. Every rule is a fixed deduction, so the number is stable. */
+/**
+ * 0-100 for one page. Every rule is a fixed deduction, so the number is stable.
+ * Returns the score and the list of deductions that explain it.
+ */
 function scorePage(p) {
-  let s = 100;
-  if (!p.httpOk) s -= 40;
-  if (p.crashed) s -= 40;
-  s -= Math.min(15, 5 * (p.pageErrors.length + p.consoleErrors.length));
-  s -= Math.min(9, 3 * p.failedRequests.length);
+  const deductions = [];
+  const add = (points, label) => { if (points > 0) deductions.push({ points: Math.round(points), label }); };
+  const secs = (ms) => `${(ms / 1000).toFixed(2)}s`;
+
+  if (!p.httpOk) add(40, `HTTP ${p.status || 'error'}`);
+  if (p.crashed) add(40, 'page crashed');
+  const jsErrors = p.pageErrors.length + p.consoleErrors.length;
+  if (jsErrors) add(Math.min(15, 5 * jsErrors), `${jsErrors} JS error(s)`);
+  if (p.failedRequests.length) add(Math.min(9, 3 * p.failedRequests.length), `${p.failedRequests.length} failed request(s)`);
   if (p.seo) {
-    let missing = 0;
-    if (p.seo.missingTitle) missing++;
-    if (p.seo.missingDescription) missing++;
-    if (p.seo.missingViewport) missing++;
-    if (p.seo.missingCanonical) missing++;
-    if (p.seo.missingH1) missing++;
-    if (p.seo.missingLang) missing++;
-    s -= Math.min(18, 3 * missing);
-    s -= Math.min(10, 5 * (p.seo.brokenImages || []).length);
+    for (const [on, label] of [
+      [p.seo.missingTitle, 'no title'],
+      [p.seo.missingDescription, 'no meta description'],
+      [p.seo.missingViewport, 'no viewport'],
+      [p.seo.missingCanonical, 'no canonical'],
+      [p.seo.missingH1, 'no h1'],
+      [p.seo.missingLang, 'no lang'],
+    ]) if (on) add(3, label);
+    const brokenImages = (p.seo.brokenImages || []).length;
+    if (brokenImages) add(Math.min(10, 5 * brokenImages), `${brokenImages} broken image(s)`);
   }
   if (p.accessibility) {
     const a = p.accessibility;
-    s -= Math.min(10, 2 * (a.inputsWithoutLabel + a.buttonsWithoutName + a.imagesMissingAlt));
+    const gaps = a.inputsWithoutLabel + a.buttonsWithoutName + a.imagesMissingAlt;
+    if (gaps) add(Math.min(10, 2 * gaps), `${gaps} accessibility gap(s)`);
   }
-  s -= Math.min(30, 15 * p.tools.filter((t) => t.outcome === 'broken').length);
+  const brokenTools = p.tools.filter((t) => t.outcome === 'broken').length;
+  if (brokenTools) add(Math.min(30, 15 * brokenTools), `${brokenTools} broken tool(s)`);
+
   const m = p.metrics || {};
-  if (m.ttfbMs > 1800) s -= 10;
-  else if (m.ttfbMs > 800) s -= 5;
-  if (m.lcpMs > 4000) s -= 10;
-  else if (m.lcpMs > 2500) s -= 5;
-  if (m.cls > 0.25) s -= 10;
-  else if (m.cls > 0.1) s -= 5;
-  return clampScore(s);
+  if (m.ttfbMs > 800) add(m.ttfbMs > 1800 ? 10 : 5, `TTFB ${secs(m.ttfbMs)}`);
+  if (m.lcpMs > 2500) add(m.lcpMs > 4000 ? 10 : 5, `LCP ${secs(m.lcpMs)}`);
+  if (m.cls > 0.1) add(m.cls > 0.25 ? 10 : 5, `CLS ${m.cls}`);
+
+  const lost = deductions.reduce((sum, d) => sum + d.points, 0);
+  return { score: clampScore(100 - lost), deductions };
 }
 
 const normUrl = (u) => {
@@ -1206,7 +1216,9 @@ async function auditWebsite(targetUrl, options = {}) {
           note: `page audit crashed: ${String(err.message).split('\n')[0]}`,
         };
       }
-      pageResult.score = scorePage(pageResult);
+      const scored = scorePage(pageResult);
+      pageResult.score = scored.score;
+      pageResult.scoreDeductions = scored.deductions;
       report.pages.push(pageResult);
 
       if (pageResult.status >= 400) {
@@ -1231,6 +1243,7 @@ async function auditWebsite(targetUrl, options = {}) {
           tools: pageResult.tools.map((t) => ({ type: t.type, outcome: t.outcome, action: t.action })),
           durationMs: pageResult.durationMs,
           score: pageResult.score,
+          scoreWhy: scored.deductions.map((d) => `${d.label} −${d.points}`).join(', '),
           lcpMs: pageResult.metrics ? pageResult.metrics.lcpMs : 0,
         },
       });

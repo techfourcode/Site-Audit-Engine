@@ -74,6 +74,16 @@
   .vital { display: flex; flex-direction: column; gap: 2px; }
   .vital span { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
   .vital b { font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .score-why { flex: 1 0 100%; border-top: 1px solid var(--border); padding-top: 12px; }
+  .score-why[hidden] { display: none; }
+  .score-why-head { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 7px; }
+  .score-why-list { list-style: none; display: flex; flex-direction: column; gap: 5px; }
+  .score-why-list li { display: flex; gap: 10px; align-items: baseline; font-size: 12.5px; }
+  .score-why-list .where {
+    color: var(--muted); font-family: var(--mono); font-size: 11.5px; flex: none;
+    max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .score-why-list .what { font-family: var(--mono); font-size: 12px; color: var(--amber); word-break: break-word; }
 
   /* ── cards ── */
   .card {
@@ -187,6 +197,10 @@
   tr:hover td { background: var(--bg2); }
   td.url { font-family: var(--mono); font-size: 12.5px; max-width: 340px; word-break: break-all; }
   td.mono { font-family: var(--mono); font-size: 12.5px; }
+  td.score-cell .why {
+    display: block; margin-top: 3px; max-width: 240px; white-space: normal;
+    font-size: 11px; line-height: 1.4; color: var(--muted);
+  }
   .empty-state { text-align: center; color: var(--dim); padding: 34px 10px !important; font-style: italic; }
 
   .pill {
@@ -285,6 +299,10 @@
       <div class="vital"><span>CLS</span><b id="vCls">—</b></div>
       <div class="vital"><span>robots.txt</span><b id="vRobots">—</b></div>
       <div class="vital"><span>sitemap</span><b id="vSitemap">—</b></div>
+    </div>
+    <div class="score-why" id="scoreWhy" hidden>
+      <div class="score-why-head">Why points were lost</div>
+      <ul class="score-why-list" id="scoreWhyList"></ul>
     </div>
   </section>
 
@@ -486,7 +504,7 @@
       <td class="mono">${p.failedRequests || 0}</td>
       <td>${tools || '—'}</td>
       <td class="mono">${fmtMs(p.lcpMs)}</td>
-      <td class="mono">${p.score ?? '—'}</td>
+      <td class="mono score-cell">${p.score ?? '—'}${p.scoreWhy ? `<span class="why">${esc(p.scoreWhy)}</span>` : ''}</td>
       <td class="mono">${p.durationMs ?? '—'}</td>`;
     body.appendChild(tr);
     state.counts.pages++;
@@ -615,6 +633,36 @@
     $('vSitemap').textContent = report && report.sitemap
       ? (report.sitemap.exists ? `${report.sitemap.count} URL(s)` : 'missing')
       : '—';
+    renderScoreWhy(report);
+  }
+
+  /* Short list of the pages that lost the most points, and why. */
+  const WHY_LIMIT = 4;
+
+  function renderScoreWhy(report) {
+    const list = $('scoreWhyList');
+    const box = $('scoreWhy');
+    const pages = (report && report.pages ? report.pages : [])
+      .map((p) => ({ p, deductions: p.scoreDeductions || [], lost: (p.scoreDeductions || []).reduce((s, d) => s + d.points, 0) }))
+      .filter((x) => x.lost > 0)
+      .sort((a, b) => b.lost - a.lost);
+    const brokenPenalty = Math.min(10, 2 * ((report && report.brokenLinks ? report.brokenLinks.length : 0)));
+    if (!pages.length && !brokenPenalty) { box.hidden = true; list.innerHTML = ''; return; }
+
+    const rows = pages.slice(0, WHY_LIMIT).map(({ p, deductions }) =>
+      `<li><span class="where" title="${esc(p.url)}">${esc(shortPath(p.url))}</span><span class="what">${
+        esc(deductions.map((d) => `${d.label} −${d.points}`).join(' · '))}</span></li>`);
+    const extra = pages.length - WHY_LIMIT;
+    if (extra > 0) rows.push(`<li><span class="where">${extra} more page(s)</span><span class="what">see the Pages tab</span></li>`);
+    if (brokenPenalty) {
+      rows.push(`<li><span class="where">site total</span><span class="what">${report.brokenLinks.length} broken link(s) −${brokenPenalty}</span></li>`);
+    }
+    list.innerHTML = rows.join('');
+    box.hidden = false;
+  }
+
+  function shortPath(url) {
+    try { const u = new URL(url); return u.pathname === '/' ? '/' : u.pathname; } catch (_) { return url; }
   }
 
   /* ── tools (from final report) ── */

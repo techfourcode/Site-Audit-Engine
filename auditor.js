@@ -1422,7 +1422,8 @@ function abortedFlag(report, opts) {
 function parseCliArgs(argv) {
   const args = { url: null, maxPages: 10, headless: true, save: true, quiet: false, json: false };
   const positional = [];
-  for (const raw of argv) {
+  for (let i = 0; i < argv.length; i++) {
+    const raw = argv[i];
     if (raw === '--headed') args.headless = false;
     else if (raw === '--no-save') args.save = false;
     else if (raw === '--quiet' || raw === '-q') args.quiet = true;
@@ -1431,7 +1432,23 @@ function parseCliArgs(argv) {
     else if (raw.startsWith('--url=')) args.url = raw.slice(6);
     else if (raw.startsWith('--max-pages=')) args.maxPages = raw.slice(12);
     else if (raw.startsWith('--depth=')) args.maxPages = raw.slice(8);
-    else if (raw.startsWith('-')) { /* unknown flag: ignore */ }
+    else if (raw.startsWith('--fail-under=')) {
+      const val = raw.slice(13).trim();
+      const n = Number(val);
+      if (!val || !Number.isFinite(n) || n < 0 || n > 100) {
+        args.failUnderError = `Invalid --fail-under value "${val}" (expected 0-100)`;
+      } else {
+        args.failUnder = n;
+      }
+    } else if (raw === '--fail-under') {
+      const val = i + 1 < argv.length ? argv[++i].trim() : '';
+      const n = Number(val);
+      if (!val || !Number.isFinite(n) || n < 0 || n > 100) {
+        args.failUnderError = `Invalid --fail-under value "${val}" (expected 0-100)`;
+      } else {
+        args.failUnder = n;
+      }
+    } else if (raw.startsWith('-')) { /* unknown flag: ignore */ }
     else positional.push(raw);
   }
   if (!args.url && positional.length) args.url = positional[0];
@@ -1454,6 +1471,7 @@ Options:
   --depth=<n|all>      Alias of --max-pages
   --headed             Run with a visible browser window
   --no-save            Do not write reports/<domain>-<ts>.json
+  --fail-under=<score> Exit non-zero (3) if site score is below <score>
   --json               Print the full JSON report to stdout
   --quiet, -q          Suppress live progress lines
   --help, -h           Show this help
@@ -1467,6 +1485,10 @@ Examples:
 
 async function cliMain() {
   const args = parseCliArgs(process.argv.slice(2));
+  if (args.failUnderError) {
+    console.error(args.failUnderError);
+    process.exit(1);
+  }
   if (args.help || !args.url) {
     printHelp();
     process.exit(args.help ? 0 : 1);
@@ -1549,7 +1571,12 @@ async function cliMain() {
     }
     if (report.telegram && report.telegram.sent) console.log(c.g('✓ Telegram alert sent\n'));
 
-    process.exitCode = s.brokenTools > 0 || s.brokenLinks > 0 ? 2 : 0;
+    if (args.failUnder != null && s.score < args.failUnder) {
+      console.error(`Score ${s.score} is below --fail-under ${args.failUnder}`);
+      process.exitCode = 3;
+    } else {
+      process.exitCode = s.brokenTools > 0 || s.brokenLinks > 0 ? 2 : 0;
+    }
   } catch (err) {
     console.error(`\n${c.r('Audit failed:')} ${err.message}\n`);
     process.exitCode = 1;

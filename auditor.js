@@ -1271,7 +1271,7 @@ async function auditWebsite(targetUrl, options = {}) {
           if (!statusSeen.has(href)) { statusSeen.add(href); statusQueue.push({ url: href, foundOn: url }); }
           continue;
         }
-        if (queue.length + report.pages.length >= opts.maxPages) {
+        if (queue.length + reserved >= opts.maxPages) {
           // out of crawl budget — probe it over HTTP instead
           if (!statusSeen.has(href)) { statusSeen.add(href); statusQueue.push({ url: href, foundOn: url }); }
           continue;
@@ -1312,6 +1312,12 @@ async function auditWebsite(targetUrl, options = {}) {
       notifyWorkers();
     };
     await Promise.all(Array.from({ length: opts.concurrency }, () => worker()));
+    for (const { url, referrer } of queue) {
+      if (!visited.has(url) && !statusSeen.has(url)) {
+        statusSeen.add(url);
+        statusQueue.push({ url, foundOn: referrer || '(entry point)' });
+      }
+    }
 
     if (opts.shouldAbort()) aborted = true;
     report.aborted = aborted;
@@ -1473,8 +1479,23 @@ function parseCliArgs(argv) {
     else if (raw.startsWith('--url=')) args.url = raw.slice(6);
     else if (raw.startsWith('--max-pages=')) args.maxPages = raw.slice(12);
     else if (raw.startsWith('--depth=')) args.maxPages = raw.slice(8);
-    else if (raw.startsWith('--concurrency=')) args.concurrency = raw.slice(14);
-    else if (raw === '--concurrency' && i + 1 < argv.length) args.concurrency = argv[++i];
+    else if (raw.startsWith('--concurrency=')) {
+      const val = raw.slice(14).trim();
+      const n = Number(val);
+      if (!val || !Number.isInteger(n) || n < 1 || n > 8) {
+        args.concurrencyError = `Invalid --concurrency value "${val}" (expected 1-8)`;
+      } else {
+        args.concurrency = n;
+      }
+    } else if (raw === '--concurrency') {
+      const val = i + 1 < argv.length ? argv[++i].trim() : '';
+      const n = Number(val);
+      if (!val || !Number.isInteger(n) || n < 1 || n > 8) {
+        args.concurrencyError = `Invalid --concurrency value "${val}" (expected 1-8)`;
+      } else {
+        args.concurrency = n;
+      }
+    }
     else if (raw.startsWith('--fail-under=')) {
       const val = raw.slice(13).trim();
       const n = Number(val);
@@ -1530,8 +1551,8 @@ Examples:
 
 async function cliMain() {
   const args = parseCliArgs(process.argv.slice(2));
-  if (args.failUnderError) {
-    console.error(args.failUnderError);
+  if (args.failUnderError || args.concurrencyError) {
+    console.error(args.failUnderError || args.concurrencyError);
     process.exit(1);
   }
   if (args.help || !args.url) {

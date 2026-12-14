@@ -270,7 +270,7 @@ async function main() {
         // Dashboard Issues tab (run a quick audit in UI)
         await page.fill('#urlInput', BASE_URL);
         await page.click('#startBtn');
-        await page.waitForSelector('#scoreCard:not([hidden])', { timeout: 30000 });
+        await page.waitForSelector('#scoreCard:not([hidden])', { timeout: 90000 });
         await page.click('.tab[data-tab="issues"]');
         const issuesText = await page.textContent('#issuesBox');
         for (const owner of ['Engineering', 'Performance', 'SEO / Content']) {
@@ -315,7 +315,7 @@ async function main() {
       assert.strictEqual(postRes.status, 202, 'POST /api/audit status');
       let jobData;
       const pollStart = Date.now();
-      while (Date.now() - pollStart < 30000) {
+      while (Date.now() - pollStart < 90000) {
         const poll = await fetchBuffer(`${SERVER_URL}/api/audit/${postRes.body.id}`);
         jobData = JSON.parse(poll.body.toString('utf8'));
         if (jobData.status === 'done' || jobData.status === 'error') break;

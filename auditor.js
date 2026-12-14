@@ -740,6 +740,8 @@ function scorePage(p) {
   }
   s -= Math.min(30, 15 * p.tools.filter((t) => t.outcome === 'broken').length);
   const m = p.metrics || {};
+  if (m.ttfbMs > 1800) s -= 10;
+  else if (m.ttfbMs > 800) s -= 5;
   if (m.lcpMs > 4000) s -= 10;
   else if (m.lcpMs > 2500) s -= 5;
   if (m.cls > 0.25) s -= 10;

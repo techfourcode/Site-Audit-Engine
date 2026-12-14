@@ -43,6 +43,7 @@ between runs:
 | Each broken image (max 2) | −5 |
 | Each accessibility problem (max 5) | −2 |
 | Each broken tool (max 2) | −15 |
+| TTFB over 0.8 s / 1.8 s | −5 / −10 |
 | LCP over 2.5 s / 4 s | −5 / −10 |
 | CLS over 0.1 / 0.25 | −5 / −10 |
 

@@ -273,6 +273,7 @@
   .cmp-list h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); margin: 0 0 8px; }
   .cmp-list ul { margin: 0; padding-left: 18px; font-size: 13px; }
   .cmp-list li { margin: 4px 0; }
+  .cmp-warn { margin-bottom: 12px; padding: 10px 12px; border: 1px solid #f59e0b; background: #fffbeb; color: #92400e; border-radius: 8px; font-size: 13px; }
 
   footer { margin-top: 26px; display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; align-items: center; color: var(--muted); font-size: 12.5px; padding-top: 18px; border-top: 1px solid var(--border); }
   footer .actions { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -812,6 +813,10 @@
       if (bp && hp) {
         for (const label of bSet) if (!hSet.has(label)) fixed.push(`${shortPath(url)}: ${label}`);
         for (const label of hSet) if (!bSet.has(label)) regressions.push(`${shortPath(url)}: ${label}`);
+      } else if (bp && !hp) {
+        for (const label of bSet) fixed.push(`${shortPath(url)} (removed): ${label}`);
+      } else if (!bp && hp) {
+        for (const label of hSet) regressions.push(`${shortPath(url)} (new): ${label}`);
       }
 
       rows.push(`<tr>
@@ -822,10 +827,20 @@
       </tr>`);
     }
 
+    const bBroken = new Set((base.brokenLinks || []).map((b) => b.url));
+    const hBroken = new Set((head.brokenLinks || []).map((b) => b.url));
+    for (const u of bBroken) if (!hBroken.has(u)) fixed.push(`broken link: ${shortPath(u)}`);
+    for (const u of hBroken) if (!bBroken.has(u)) regressions.push(`broken link: ${shortPath(u)}`);
+
+    const warnHtml = base.targetUrl && head.targetUrl && base.targetUrl !== head.targetUrl
+      ? `<div class="cmp-warn">Different target URLs: <code>${esc(base.targetUrl)}</code> vs <code>${esc(head.targetUrl)}</code></div>`
+      : '';
+
     const listHtml = (items, empty) =>
       items.length ? `<ul>${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : `<div style="color:var(--dim);font-size:13px">${empty}</div>`;
 
     $('compareResult').innerHTML = `
+      ${warnHtml}
       <div class="cmp-cards">
         <div class="cmp-card"><div class="k">Site score</div><div class="v">${bScore} → ${hScore} (${fmtDelta(siteDelta)})</div></div>
         <div class="cmp-card"><div class="k">Fixed issues</div><div class="v cmp-delta up">${fixed.length}</div></div>

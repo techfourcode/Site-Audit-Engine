@@ -3,6 +3,7 @@
 
 const assert = require('assert');
 const { spawn } = require('child_process');
+const fs = require('fs');
 const path = require('path');
 const http = require('http');
 
@@ -11,6 +12,26 @@ const { reportToCsv, reportToPdf } = require('../report-export');
 
 const PORT = 18099;
 const BASE_URL = `http://127.0.0.1:${PORT}/`;
+const SERVER_PORT = 13000;
+const SERVER_URL = `http://127.0.0.1:${SERVER_PORT}`;
+
+function fetchBuffer(url) {
+  return new Promise((resolve, reject) => {
+    http
+      .get(url, (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () =>
+          resolve({
+            status: res.statusCode,
+            headers: res.headers,
+            body: Buffer.concat(chunks),
+          })
+        );
+      })
+      .on('error', reject);
+  });
+}
 
 function waitForServer(url, timeoutMs = 10000) {
   const start = Date.now();
@@ -106,8 +127,70 @@ async function main() {
     assert(pdf.subarray(0, 8).toString('ascii').startsWith('%PDF-1.4'), 'PDF header invalid');
     assert(pdf.length > 10000, `PDF unexpectedly small: ${pdf.length} bytes`);
 
+    // 6. Dashboard server routes (health, icons, report downloads)
+    const serverProc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+      env: { ...process.env, PORT: String(SERVER_PORT) },
+      stdio: 'ignore',
+    });
+    const reportsDir = path.join(__dirname, '..', 'reports');
+    const tempReportName = '__test-report.json';
+    const tempReportPath = path.join(reportsDir, tempReportName);
+
+    try {
+      await waitForServer(`${SERVER_URL}/api/health`);
+
+      const health = await fetchBuffer(`${SERVER_URL}/api/health`);
+      assert.strictEqual(health.status, 200, '/api/health status');
+      assert.strictEqual(JSON.parse(health.body.toString('utf8')).ok, true, '/api/health ok');
+
+      for (const [route, typePart] of [
+        ['/', 'text/html'],
+        ['/favicon.ico', 'icon'],
+        ['/favicon-16.png', 'image/png'],
+        ['/favicon-32.png', 'image/png'],
+        ['/site.webmanifest', 'manifest'],
+      ]) {
+        const res = await fetchBuffer(`${SERVER_URL}${route}`);
+        assert.strictEqual(res.status, 200, `${route} status ${res.status}`);
+        assert(
+          String(res.headers['content-type'] || '').includes(typePart),
+          `${route} content-type: ${res.headers['content-type']}`
+        );
+      }
+
+      fs.mkdirSync(reportsDir, { recursive: true });
+      fs.writeFileSync(tempReportPath, jsonText, 'utf8');
+
+      const dlJson = await fetchBuffer(`${SERVER_URL}/api/reports/${tempReportName}`);
+      assert.strictEqual(dlJson.status, 200, 'report JSON download status');
+      assert.strictEqual(
+        JSON.parse(dlJson.body.toString('utf8')).pages.length,
+        report.pages.length,
+        'report JSON download pages'
+      );
+
+      const dlCsv = await fetchBuffer(`${SERVER_URL}/api/reports/${tempReportName}?format=csv`);
+      assert.strictEqual(dlCsv.status, 200, 'report CSV download status');
+      assert(String(dlCsv.headers['content-type'] || '').includes('text/csv'), 'CSV content-type');
+      assert(dlCsv.body.toString('utf8').startsWith('\ufeffurl,status,'), 'CSV download header');
+
+      const dlPdf = await fetchBuffer(`${SERVER_URL}/api/reports/${tempReportName}?format=pdf`);
+      assert.strictEqual(dlPdf.status, 200, 'report PDF download status');
+      assert(
+        String(dlPdf.headers['content-type'] || '').includes('application/pdf'),
+        'PDF content-type'
+      );
+      assert(
+        dlPdf.body.subarray(0, 8).toString('ascii').startsWith('%PDF-1.4'),
+        'PDF download header'
+      );
+    } finally {
+      serverProc.kill();
+      if (fs.existsSync(tempReportPath)) fs.unlinkSync(tempReportPath);
+    }
+
     console.log(
-      `PASS: site=${report.summary.score} (${report.summary.grade}), pages=${report.pages.length}, csv=${csv.length} chars, pdf=${pdf.length} bytes`
+      `PASS: site=${report.summary.score} (${report.summary.grade}), pages=${report.pages.length}, csv=${csv.length} chars, pdf=${pdf.length} bytes, server=ok`
     );
   } finally {
     child.kill();

@@ -421,6 +421,8 @@
         <span style="color:var(--dim);font-size:13px">→</span>
         <select id="cmpHead" aria-label="Newer report"></select>
         <button id="cmpBtn" class="btn-primary" type="button">Compare</button>
+        <button id="cmpMdBtn" class="btn-ghost" type="button" disabled>Export Markdown</button>
+        <button id="cmpCsvBtn" class="btn-ghost" type="button" disabled>Export CSV</button>
       </div>
       <div id="compareResult"><div class="empty-state">Pick two saved reports and click Compare.</div></div>
     </div>
@@ -798,7 +800,9 @@
     return `<span class="cmp-delta flat">0</span>`;
   }
 
-  function renderComparison(base, head) {
+  let lastComparison = null;
+
+  function renderComparison(base, head, bFile, hFile) {
     const bScore = Number(base.summary?.score) || 0;
     const hScore = Number(head.summary?.score) || 0;
     const siteDelta = hScore - bScore;
@@ -810,6 +814,7 @@
     const fixed = [];
     const regressions = [];
     const rows = [];
+    const rawRows = [];
 
     for (const url of allUrls) {
       const bp = bPages.get(url);
@@ -829,6 +834,12 @@
         for (const label of hSet) regressions.push(`${shortPath(url)} (new): ${label}`);
       }
 
+      rawRows.push({
+        path: shortPath(url),
+        bs: bs == null ? '' : bs,
+        hs: hs == null ? '' : hs,
+        delta: d == null ? (hs == null ? 'removed' : 'new') : (d > 0 ? `+${d}` : String(d)),
+      });
       rows.push(`<tr>
         <td class="url">${esc(shortPath(url))}</td>
         <td class="mono">${bs == null ? '—' : bs}</td>
@@ -866,7 +877,70 @@
           <tbody>${rows.join('')}</tbody>
         </table>
       </div>`;
+
+    lastComparison = {
+      bFile, hFile, bScore, hScore, siteDelta,
+      bViewport: base.viewport || 'desktop',
+      hViewport: head.viewport || 'desktop',
+      fixed, regressions, rows: rawRows,
+    };
+    $('cmpMdBtn').disabled = false;
+    $('cmpCsvBtn').disabled = false;
   }
+
+  function downloadText(filename, text, mime) {
+    const blob = new Blob([text], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  $('cmpMdBtn').addEventListener('click', () => {
+    if (!lastComparison) return;
+    const c = lastComparison;
+    const deltaStr = c.siteDelta > 0 ? `+${c.siteDelta}` : String(c.siteDelta);
+    const lines = [
+      `# SiteAudit Comparison`,
+      ``,
+      `- **Baseline:** \`${c.bFile}\` (${c.bViewport}, score ${c.bScore})`,
+      `- **Newer:** \`${c.hFile}\` (${c.hViewport}, score ${c.hScore})`,
+      `- **Score delta:** ${deltaStr}`,
+      ``,
+      `## Fixed issues (${c.fixed.length})`,
+      ...(c.fixed.length ? c.fixed.map((x) => `- ${x}`) : ['- None']),
+      ``,
+      `## New regressions (${c.regressions.length})`,
+      ...(c.regressions.length ? c.regressions.map((x) => `- ${x}`) : ['- None']),
+      ``,
+      `## Pages`,
+      `| Page | Baseline | Newer | Delta |`,
+      `| --- | --- | --- | --- |`,
+      ...c.rows.map((r) => `| ${r.path} | ${r.bs === '' ? '—' : r.bs} | ${r.hs === '' ? '—' : r.hs} | ${r.delta} |`),
+    ];
+    downloadText('siteaudit-compare.md', lines.join('\n') + '\n', 'text/markdown;charset=utf-8');
+  });
+
+  $('cmpCsvBtn').addEventListener('click', () => {
+    if (!lastComparison) return;
+    const c = lastComparison;
+    const cell = (v) => {
+      const s = v == null ? '' : String(v);
+      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const lines = [
+      'section,item,baseline,newer,delta',
+      ['summary', 'site_score', c.bScore, c.hScore, c.siteDelta > 0 ? `+${c.siteDelta}` : c.siteDelta].map(cell).join(','),
+      ...c.fixed.map((x) => ['fixed', x, '', '', ''].map(cell).join(',')),
+      ...c.regressions.map((x) => ['regression', x, '', '', ''].map(cell).join(',')),
+      ...c.rows.map((r) => ['page', r.path, r.bs, r.hs, r.delta].map(cell).join(',')),
+    ];
+    downloadText('siteaudit-compare.csv', '\ufeff' + lines.join('\r\n') + '\r\n', 'text/csv;charset=utf-8');
+  });
 
   $('cmpBtn').addEventListener('click', async () => {
     const bFile = $('cmpBase').value;
@@ -879,7 +953,7 @@
         fetch('/api/reports/' + encodeURIComponent(hFile)),
       ]);
       const [base, head] = await Promise.all([bRes.json(), hRes.json()]);
-      renderComparison(base, head);
+      renderComparison(base, head, bFile, hFile);
     } catch (_) {
       $('compareResult').innerHTML = '<div class="empty-state">Could not compare selected reports.</div>';
     }

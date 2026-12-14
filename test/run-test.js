@@ -247,6 +247,18 @@ async function main() {
         assert(cmpText.includes('/removed.html (removed): no title'), 'missing removed page issue');
         assert(cmpText.includes('/added.html (new): no viewport'), 'missing new page issue');
 
+        const [mdDownload] = await Promise.all([
+          page.waitForEvent('download'),
+          page.click('#cmpMdBtn'),
+        ]);
+        assert.strictEqual(mdDownload.suggestedFilename(), 'siteaudit-compare.md');
+
+        const [csvDownload] = await Promise.all([
+          page.waitForEvent('download'),
+          page.click('#cmpCsvBtn'),
+        ]);
+        assert.strictEqual(csvDownload.suggestedFilename(), 'siteaudit-compare.csv');
+
         // Dashboard Issues tab (run a quick audit in UI)
         await page.fill('#urlInput', BASE_URL);
         await page.click('#startBtn');

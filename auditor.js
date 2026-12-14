@@ -1094,6 +1094,7 @@ async function auditWebsite(targetUrl, options = {}) {
     notify: options.notify !== false,
     onEvent: options.onEvent,
     mobile: Boolean(options.mobile),
+    concurrency: Math.max(1, Math.min(8, parseInt(options.concurrency, 10) || 3)),
     shouldAbort: typeof options.shouldAbort === 'function' ? options.shouldAbort : () => false,
     reportsDir: options.reportsDir || path.join(__dirname, 'reports'),
   };
@@ -1142,6 +1143,7 @@ async function auditWebsite(targetUrl, options = {}) {
       timeoutMs: opts.timeoutMs,
       outcomeWaitMs: opts.outcomeWaitMs,
       testTools: opts.testTools,
+      concurrency: opts.concurrency,
     },
     pages: [],
     brokenLinks: [],
@@ -1179,17 +1181,25 @@ async function auditWebsite(targetUrl, options = {}) {
     const statusSeen = new Set();
 
     let aborted = false;
+    let reserved = 0;
 
-    while (queue.length && report.pages.length < opts.maxPages) {
-      if (opts.shouldAbort()) { aborted = true; break; }
-      const { url, referrer } = queue.shift();
-      if (visited.has(url)) continue;
-      visited.add(url);
+    const nextItem = () => {
+      while (queue.length && reserved < opts.maxPages) {
+        if (opts.shouldAbort()) { aborted = true; return null; }
+        const item = queue.shift();
+        if (visited.has(item.url)) continue;
+        visited.add(item.url);
+        reserved++;
+        return item;
+      }
+      return null;
+    };
 
+    const runOne = async ({ url, referrer }) => {
       emit(opts.onEvent, {
         type: 'page:start',
         url,
-        index: report.pages.length + 1,
+        index: reserved,
         max: opts.maxPages,
         queued: queue.length,
       });
@@ -1276,7 +1286,32 @@ async function auditWebsite(targetUrl, options = {}) {
         max: opts.maxPages,
         queued: queue.length,
       });
-    }
+    };
+
+    // Crawl with up to opts.concurrency workers; wait when queue is temporarily empty while another worker is still running.
+    let active = 0;
+    const wakeups = [];
+    const notifyWorkers = () => { while (wakeups.length) wakeups.shift()(); };
+    const worker = async () => {
+      while (!aborted && !opts.shouldAbort()) {
+        const item = nextItem();
+        if (item) {
+          active++;
+          try {
+            await runOne(item);
+          } finally {
+            active--;
+            notifyWorkers();
+          }
+        } else if (active > 0 && reserved < opts.maxPages) {
+          await new Promise((r) => wakeups.push(r));
+        } else {
+          break;
+        }
+      }
+      notifyWorkers();
+    };
+    await Promise.all(Array.from({ length: opts.concurrency }, () => worker()));
 
     if (opts.shouldAbort()) aborted = true;
     report.aborted = aborted;
@@ -1438,6 +1473,8 @@ function parseCliArgs(argv) {
     else if (raw.startsWith('--url=')) args.url = raw.slice(6);
     else if (raw.startsWith('--max-pages=')) args.maxPages = raw.slice(12);
     else if (raw.startsWith('--depth=')) args.maxPages = raw.slice(8);
+    else if (raw.startsWith('--concurrency=')) args.concurrency = raw.slice(14);
+    else if (raw === '--concurrency' && i + 1 < argv.length) args.concurrency = argv[++i];
     else if (raw.startsWith('--fail-under=')) {
       const val = raw.slice(13).trim();
       const n = Number(val);
@@ -1475,6 +1512,7 @@ Options:
   --url=<url>          Target URL (https://… or example.com)
   --max-pages=<n|all>  Crawl budget: 10 (default), 50, or all
   --depth=<n|all>      Alias of --max-pages
+  --concurrency=<n>    Parallel page workers: 1..8 (default 3)
   --headed             Run with a visible browser window
   --mobile             Emulate a mobile viewport (390x844, touch)
   --no-save            Do not write reports/<domain>-<ts>.json
@@ -1530,6 +1568,7 @@ async function cliMain() {
       maxPages: args.maxPages,
       headless: args.headless,
       mobile: args.mobile,
+      concurrency: args.concurrency,
       saveReport: args.save,
       onEvent,
     });

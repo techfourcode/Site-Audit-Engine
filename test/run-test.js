@@ -312,11 +312,13 @@ async function main() {
     const badCode = await runCli(['--fail-under=abc']);
     assert.strictEqual(badCode, 1, `expected CLI --fail-under=abc to exit 1, got ${badCode}`);
 
-    // 8. Mobile viewport option
+    // 8. Mobile viewport option & parallel concurrency
     assert.strictEqual(report.viewport, 'desktop', 'default report viewport should be desktop');
-    const mobileReport = await auditWebsite(BASE_URL, { maxPages: 2, headless: true, mobile: true });
-    assert(mobileReport.pages.length >= 1, 'mobile audit returned no pages');
+    assert.strictEqual(report.options.concurrency, 3, 'default concurrency should be 3');
+    const mobileReport = await auditWebsite(BASE_URL, { maxPages: 4, headless: true, mobile: true, concurrency: 2 });
+    assert(mobileReport.pages.length >= 2, 'mobile parallel audit returned too few pages');
     assert.strictEqual(mobileReport.viewport, 'mobile', 'mobile report viewport should be mobile');
+    assert.strictEqual(mobileReport.options.concurrency, 2, 'custom concurrency should be 2');
     assert(reportToHtml(mobileReport).includes('· mobile ·'), 'PDF HTML missing mobile viewport label');
 
     console.log(

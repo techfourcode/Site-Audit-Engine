@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="description" content="Universal Website Audit & Functional Tool-Testing Engine" />
+<title>SiteAudit Engine — Universal Website Auditor</title>
+<style>
+  :root {
+    --bg: #070b16;
+    --bg2: #0b1122;
+    --card: #111a30;
+    --card2: #0e1628;
+    --border: #1e2a45;
+    --border2: #26345a;
+    --text: #e7ecf8;
+    --muted: #8b97b4;
+    --dim: #5d6a89;
+    --accent: #6ea8ff;
+    --accent2: #8b7bff;
+    --green: #3ddc97;
+    --green-bg: rgba(61, 220, 151, .12);
+    --red: #ff6b7a;
+    --red-bg: rgba(255, 107, 122, .12);
+    --amber: #ffb454;
+    --amber-bg: rgba(255, 180, 84, .12);
+    --blue-bg: rgba(110, 168, 255, .12);
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background:
+      radial-gradient(1200px 600px at 80% -10%, rgba(139, 123, 255, .14), transparent 60%),
+      radial-gradient(900px 500px at -10% 10%, rgba(110, 168, 255, .12), transparent 55%),
+      var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 20px 60px; }
+
+  /* ── header ── */
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; flex-wrap: wrap; }
+  .logo {
+    width: 46px; height: 46px; border-radius: 13px; flex: none;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    display: grid; place-items: center;
+    box-shadow: 0 6px 24px rgba(110, 168, 255, .35);
+  }
+  h1 { font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
+  h1 span { background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .tagline { color: var(--muted); font-size: 13.5px; }
+  .badge-engine {
+    margin-left: auto; font-size: 12px; color: var(--muted);
+    border: 1px solid var(--border2); padding: 5px 12px; border-radius: 999px;
+    background: var(--card2); font-family: var(--mono);
+  }
+
+  /* ── cards ── */
+  .card {
+    background: linear-gradient(180deg, var(--card), var(--card2));
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    margin-bottom: 18px;
+  }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); margin-bottom: 14px; font-weight: 600; }
+
+  /* ── controls ── */
+  .controls { display: flex; gap: 12px; align-items: stretch; flex-wrap: wrap; }
+  .url-box { flex: 1 1 380px; position: relative; display: flex; align-items: center; }
+  .url-box svg { position: absolute; left: 14px; opacity: .55; pointer-events: none; }
+  #urlInput {
+    width: 100%; padding: 14px 14px 14px 42px;
+    background: #0a101f; border: 1px solid var(--border2); border-radius: 12px;
+    color: var(--text); font-size: 15.5px; font-family: var(--mono);
+    outline: none; transition: border .15s, box-shadow .15s;
+  }
+  #urlInput:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(110, 168, 255, .18); }
+  #urlInput::placeholder { color: var(--dim); }
+  select {
+    padding: 14px 14px; background: #0a101f; border: 1px solid var(--border2);
+    border-radius: 12px; color: var(--text); font-size: 14.5px; cursor: pointer; outline: none;
+  }
+  select:focus { border-color: var(--accent); }
+  button {
+    font-size: 15px; font-weight: 600; border: none; border-radius: 12px;
+    padding: 14px 26px; cursor: pointer; transition: transform .1s, filter .15s, opacity .15s;
+    font-family: inherit; white-space: nowrap;
+  }
+  button:active { transform: translateY(1px); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: #07101f; box-shadow: 0 6px 20px rgba(110, 168, 255, .3);
+  }
+  .btn-primary:hover:not(:disabled) { filter: brightness(1.1); }
+  .btn-ghost { background: transparent; border: 1px solid var(--border2); color: var(--muted); }
+  .btn-ghost:hover { color: var(--text); border-color: var(--accent); }
+  .btn-danger { background: var(--red-bg); color: var(--red); border: 1px solid rgba(255,107,122,.4); display: none; }
+  .btn-green { background: linear-gradient(135deg, #2fbf83, #3ddc97); color: #06130d; box-shadow: 0 6px 20px rgba(61,220,151,.25); display: none; }
+
+  .hint { margin-top: 10px; font-size: 12.5px; color: var(--dim); }
+  .hint code { font-family: var(--mono); color: var(--muted); background: #0a101f; padding: 1px 6px; border-radius: 5px; }
+
+  /* ── progress ── */
+  .progress-row { display: flex; align-items: center; gap: 14px; margin-top: 16px; }
+  .bar { flex: 1; height: 9px; background: #0a101f; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+  .bar > div {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border-radius: 999px; transition: width .5s ease;
+    background-size: 200% 100%; animation: shimmer 1.6s linear infinite;
+  }
+  @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+  #statusText { font-size: 13.5px; color: var(--muted); font-family: var(--mono); min-width: 270px; text-align: right; }
+  #statusText.running { color: var(--accent); }
+  #statusText.done { color: var(--green); }
+  #statusText.error { color: var(--red); }
+
+  /* ── stats ── */
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .stat {
+    background: linear-gradient(180deg, var(--card), var(--card2));
+    border: 1px solid var(--border); border-radius: 14px; padding: 15px 16px;
+    position: relative; overflow: hidden;
+  }
+  .stat::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--dim); }
+  .stat.green::after { background: var(--green); }
+  .stat.red::after { background: var(--red); }
+  .stat.amber::after { background: var(--amber); }
+  .stat.blue::after { background: var(--accent); }
+  .stat .label { font-size: 11.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .stat .value { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 4px; letter-spacing: -.02em; }
+  .stat .sub { font-size: 11.5px; color: var(--dim); margin-top: 2px; }
+  .stat.green .value { color: var(--green); }
+  .stat.red .value { color: var(--red); }
+  .stat.amber .value { color: var(--amber); }
+  .stat.blue .value { color: var(--accent); }
+
+  /* ── tabs ── */
+  .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 14px; flex-wrap: wrap; }
+  .tab {
+    padding: 10px 16px; font-size: 14px; font-weight: 600; color: var(--muted);
+    cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px;
+    background: none; border-radius: 0; border-top: none; border-left: none; border-right: none;
+    padding-bottom: 11px;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab .cnt { font-size: 11px; background: #0a101f; border: 1px solid var(--border2); padding: 1px 7px; border-radius: 999px; margin-left: 6px; font-family: var(--mono); }
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* ── log console ── */
+  #logBox {
+    background: #060a13; border: 1px solid var(--border); border-radius: 12px;
+    height: 320px; overflow-y: auto; padding: 14px 16px;
+    font-family: var(--mono); font-size: 12.8px; line-height: 1.75;
+    scrollbar-width: thin; scrollbar-color: var(--border2) transparent;
+  }
+  .log-line { white-space: pre-wrap; word-break: break-all; }
+  .log-line .t { color: var(--dim); }
+  .log-line.info { color: #a9b6d6; }
+  .log-line.success { color: var(--green); }
+  .log-line.warn { color: var(--amber); }
+  .log-line.error { color: var(--red); }
+  .log-line.event { color: var(--accent); }
+  .log-empty { color: var(--dim); font-style: italic; }
+
+  /* ── tables ── */
+  .tbl-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th {
+    text-align: left; padding: 11px 14px; background: #0a101f; color: var(--muted);
+    font-size: 11.5px; text-transform: uppercase; letter-spacing: .07em; font-weight: 600;
+    border-bottom: 1px solid var(--border); position: sticky; top: 0;
+  }
+  td { padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(110, 168, 255, .04); }
+  td.url { font-family: var(--mono); font-size: 12.5px; max-width: 340px; word-break: break-all; }
+  td.mono { font-family: var(--mono); font-size: 12.5px; }
+  .empty-state { text-align: center; color: var(--dim); padding: 34px 10px !important; font-style: italic; }
+
+  .pill {
+    display: inline-block; font-size: 11.5px; font-weight: 700; padding: 3px 10px;
+    border-radius: 999px; letter-spacing: .03em; white-space: nowrap;
+  }
+  .pill.ok { background: var(--green-bg); color: var(--green); }
+  .pill.bad { background: var(--red-bg); color: var(--red); }
+  .pill.warn { background: var(--amber-bg); color: var(--amber); }
+  .pill.info { background: var(--blue-bg); color: var(--accent); }
+  .pill.mute { background: rgba(139,151,180,.12); color: var(--muted); }
+
+  /* ── issues ── */
+  .issue-group { margin-bottom: 16px; }
+  .issue-group h3 {
+    font-size: 12.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+    margin-bottom: 8px; display: flex; align-items: center; gap: 8px;
+  }
+  .issue-list { list-style: none; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .issue-list li {
+    padding: 9px 14px; font-size: 13px; border-bottom: 1px solid var(--border);
+    display: flex; gap: 12px; align-items: baseline; background: var(--card2);
+  }
+  .issue-list li:last-child { border-bottom: none; }
+  .issue-list .where { color: var(--muted); font-family: var(--mono); font-size: 11.5px; flex: none; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .issue-list .what { word-break: break-all; font-family: var(--mono); font-size: 12.3px; }
+  .issue-list li.bad .what { color: var(--red); }
+  .issue-list li.warn .what { color: var(--amber); }
+
+  /* ── tools ── */
+  .tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+  .tool-card {
+    background: var(--card2); border: 1px solid var(--border); border-radius: 13px; padding: 15px 16px;
+    border-left: 3px solid var(--dim);
+  }
+  .tool-card.working { border-left-color: var(--green); }
+  .tool-card.broken { border-left-color: var(--red); }
+  .tool-card .tool-head { display: flex; justify-content: space-between; gap: 10px; align-items: center; margin-bottom: 8px; }
+  .tool-card .tool-type { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .tool-card .tool-url { font-family: var(--mono); font-size: 12px; color: var(--accent); word-break: break-all; margin-bottom: 6px; }
+  .tool-card .tool-action { font-size: 13px; color: var(--text); margin-bottom: 5px; }
+  .tool-card .tool-detail { font-size: 12.5px; color: var(--muted); font-family: var(--mono); word-break: break-word; }
+
+  /* ── reports ── */
+  .report-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--card2); font-size: 13.5px; }
+  .report-row:last-child { border-bottom: none; }
+  .report-row .fname { font-family: var(--mono); font-size: 12.5px; flex: 1; word-break: break-all; }
+  .report-row .fmeta { color: var(--dim); font-size: 12px; white-space: nowrap; }
+  .report-row a { color: var(--accent); text-decoration: none; font-weight: 600; font-size: 13px; }
+  .report-row a:hover { text-decoration: underline; }
+
+  footer { margin-top: 26px; display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; align-items: center; color: var(--dim); font-size: 12.5px; }
+  footer .actions { display: flex; gap: 10px; }
+  footer button { padding: 10px 18px; font-size: 13.5px; }
+
+  .spin { display: inline-block; width: 13px; height: 13px; border: 2px solid rgba(7,16,31,.35); border-top-color: #07101f; border-radius: 50%; animation: rot .7s linear infinite; vertical-align: -2px; margin-right: 7px; }
+  @keyframes rot { to { transform: rotate(360deg); } }
+
+  @media (max-width: 720px) {
+    #statusText { min-width: 0; text-align: left; }
+    .progress-row { flex-wrap: wrap; }
+    .badge-engine { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="logo" aria-hidden="true">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+        <path d="M12 2L4 5.5v6c0 4.6 3.3 8.4 8 9.5 4.7-1.1 8-4.9 8-9.5v-6L12 2z" stroke="#07101f" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M8.5 12l2.3 2.3 4.7-4.8" stroke="#07101f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <div>
+      <h1>Site<span>Audit</span> Engine</h1>
+      <div class="tagline">Universal website audit &amp; functional tool-testing — crawl, broken links, JS errors, SEO, auto-tested tools</div>
+    </div>
+    <div class="badge-engine">playwright · express · node</div>
+  </header>
+
+  <!-- ═══ controls ═══ -->
+  <section class="card">
+    <h2>Start a new audit</h2>
+    <div class="controls">
+      <div class="url-box">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#8b97b4" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9S14.5 18.3 12 21c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/>
+        </svg>
+        <input id="urlInput" type="text" inputmode="url" spellcheck="false"
+               placeholder="https://any-website.com" aria-label="Website URL" />
+      </div>
+      <select id="depthSelect" aria-label="Scan depth">
+        <option value="10" selected>Depth: 10 pages</option>
+        <option value="50">Depth: 50 pages</option>
+        <option value="1000">Depth: All (max 1000)</option>
+      </select>
+      <button id="startBtn" class="btn-primary">Start Audit</button>
+      <button id="cancelBtn" class="btn-danger">Cancel</button>
+      <button id="againBtn" class="btn-green">New Audit</button>
+    </div>
+    <div class="hint">
+      Any public URL works — the crawler stays on the target's origin. Try
+      <code>https://example.com</code> · tools, forms &amp; uploads are auto-tested with safe dummy files
+      (<code>assets/sample.{pdf,png,txt}</code>).
+    </div>
+
+    <div class="progress-row">
+      <div class="bar"><div id="barFill"></div></div>
+      <div id="statusText">Idle — waiting for a URL</div>
+    </div>
+  </section>
+
+  <!-- ═══ stats ═══ -->
+  <section class="stats" id="stats">
+    <div class="stat blue"><div class="label">Pages crawled</div><div class="value" id="stPages">0</div><div class="sub" id="stPagesSub">—</div></div>
+    <div class="stat green"><div class="label">Working tools</div><div class="value" id="stWorking">0</div><div class="sub">tested &amp; produced output</div></div>
+    <div class="stat red"><div class="label">Broken tools</div><div class="value" id="stBroken">0</div><div class="sub">no output / JS error</div></div>
+    <div class="stat amber"><div class="label">JS errors</div><div class="value" id="stJs">0</div><div class="sub">uncaught + console</div></div>
+    <div class="stat blue"><div class="label">Missing SEO</div><div class="value" id="stSeo">0</div><div class="sub">title · meta · h1 · images</div></div>
+    <div class="stat red"><div class="label">Broken links</div><div class="value" id="stLinks">0</div><div class="sub">internal 4xx/5xx</div></div>
+    <div class="stat amber"><div class="label">Failed requests</div><div class="value" id="stReq">0</div><div class="sub">4xx/5xx assets &amp; APIs</div></div>
+    <div class="stat"><div class="label">Accessibility</div><div class="value" id="stA11y">0</div><div class="sub">alt · labels · names</div></div>
+  </section>
+
+  <!-- ═══ tabs ═══ -->
+  <section class="card">
+    <div class="tabs" role="tablist">
+      <button class="tab active" data-tab="log" role="tab">Live log <span class="cnt" id="cntLog">0</span></button>
+      <button class="tab" data-tab="pages" role="tab">Pages <span class="cnt" id="cntPages">0</span></button>
+      <button class="tab" data-tab="issues" role="tab">Issues <span class="cnt" id="cntIssues">0</span></button>
+      <button class="tab" data-tab="tools" role="tab">Tools <span class="cnt" id="cntTools">0</span></button>
+      <button class="tab" data-tab="reports" role="tab">Saved reports</button>
+    </div>
+
+    <div class="panel active" id="panel-log">
+      <div id="logBox"><div class="log-empty">Logs will stream here once an audit starts…</div></div>
+    </div>
+
+    <div class="panel" id="panel-pages">
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>#</th><th>URL</th><th>HTTP</th><th>Classification</th><th>JS</th><th>Req</th><th>Tools</th><th>ms</th></tr></thead>
+          <tbody id="pagesBody"><tr><td colspan="8" class="empty-state">No pages crawled yet.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel" id="panel-issues">
+      <div id="issuesBox"><div class="empty-state">Issues will appear when the audit finishes.</div></div>
+    </div>
+
+    <div class="panel" id="panel-tools">
+      <div id="toolsBox"><div class="empty-state">Auto-tested tools will appear here.</div></div>
+    </div>
+
+    <div class="panel" id="panel-reports">
+      <div class="tbl-wrap" id="reportsBox"><div class="empty-state">Loading saved reports…</div></div>
+    </div>
+  </section>
+
+  <footer>
+    <div>Scans run server-side in headless Chromium · reports stored in <code style="font-family:var(--mono)">reports/</code></div>
+    <div class="actions">
+      <button id="dlBtn" class="btn-ghost" disabled>Download report (JSON)</button>
+    </div>
+  </footer>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+
+  const state = {
+    jobId: null, status: 'idle', lastSeq: 0, es: null, pollTimer: null,
+    startedAt: 0, timer: null, gotFinal: false, finalHandled: false,
+    counts: { pages: 0, issues: 0, tools: 0 },
+  };
+
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const fmtTime = (ts) => new Date(ts).toLocaleTimeString([], { hour12: false });
+
+  /* ── tabs ── */
+  document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach((x) => x.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach((x) => x.classList.remove('active'));
+    t.classList.add('active');
+    $('panel-' + t.dataset.tab).classList.add('active');
+    if (t.dataset.tab === 'reports') loadReports();
+  }));
+
+  /* ── log ── */
+  let logCount = 0;
+  function log(level, message, ts) {
+    const box = $('logBox');
+    box.querySelector('.log-empty')?.remove();
+    const div = document.createElement('div');
+    div.className = 'log-line ' + (level || 'info');
+    div.innerHTML = `<span class="t">[${fmtTime(ts || Date.now())}]</span> ${esc(message)}`;
+    box.appendChild(div);
+    logCount++;
+    if (logCount > 1500) box.removeChild(box.firstChild);
+    box.scrollTop = box.scrollHeight;
+    $('cntLog').textContent = logCount;
+  }
+
+  /* ── stats ── */
+  function setStat(id, val) { $(id).textContent = String(val ?? 0); }
+
+  function applySummary(s) {
+    if (!s) return;
+    setStat('stPages', s.pagesCrawled);
+    setStat('stWorking', s.workingTools);
+    setStat('stBroken', s.brokenTools);
+    setStat('stJs', s.jsErrors);
+    setStat('stSeo', s.seoIssues);
+    setStat('stLinks', s.brokenLinks);
+    setStat('stReq', s.failedRequests);
+    setStat('stA11y', s.accessibilityIssues);
+    $('stPagesSub').textContent =
+      `${s.staticPages || 0} static · ${s.toolsTested || 0} tool(s) tested`;
+  }
+
+  function resetStats() {
+    ['stPages','stWorking','stBroken','stJs','stSeo','stLinks','stReq','stA11y']
+      .forEach((id) => setStat(id, 0));
+    $('stPagesSub').textContent = '—';
+  }
+
+  /* ── progress bar ── */
+  function setProgress(crawled, max) {
+    const pct = max > 0 ? Math.min(100, Math.round((crawled / max) * 100)) : 0;
+    $('barFill').style.width = (state.status === 'done' ? 100 : pct) + '%';
+  }
+
+  function setStatus(text, cls) {
+    const el = $('statusText');
+    el.textContent = text;
+    el.className = cls || '';
+  }
+
+  function tickTimer() {
+    if (!state.startedAt || !['running','queued'].includes(state.status)) return;
+    const s = Math.floor((Date.now() - state.startedAt) / 1000);
+    const mm = String(Math.floor(s / 60)).padStart(2, '0');
+    const ss = String(s % 60).padStart(2, '0');
+    const base = state.status === 'running' ? 'Scanning' : 'Queued';
+    setStatus(`${base}… ${mm}:${ss} elapsed`, 'running');
+  }
+
+  /* ── pages table ── */
+  const CLASS_PILL = {
+    workingTools: '<span class="pill ok">working tool</span>',
+    brokenTools: '<span class="pill bad">BROKEN tool</span>',
+    staticPages: '<span class="pill mute">static</span>',
+  };
+
+  function addPageRow(p, index) {
+    const body = $('pagesBody');
+    body.querySelector('.empty-state')?.closest('tr')?.remove();
+    const tr = document.createElement('tr');
+    const statusCls = !p.status ? 'bad' : p.status >= 400 ? 'bad' : p.status >= 300 ? 'warn' : 'ok';
+    const tools = (p.tools || []).map((t) =>
+      t.outcome === 'working'
+        ? `<span class="pill ok">${esc(t.type)}</span>`
+        : `<span class="pill bad">${esc(t.type)}</span>`
+    ).join(' ');
+    tr.innerHTML = `
+      <td class="mono">${index}</td>
+      <td class="url" title="${esc(p.url)}">${esc(p.url)}</td>
+      <td><span class="pill ${statusCls}">${p.status || 'ERR'}</span></td>
+      <td>${CLASS_PILL[p.classification] || esc(p.classification)}</td>
+      <td class="mono">${p.jsErrors || 0}</td>
+      <td class="mono">${p.failedRequests || 0}</td>
+      <td>${tools || '—'}</td>
+      <td class="mono">${p.durationMs ?? '—'}</td>`;
+    body.appendChild(tr);
+    state.counts.pages++;
+    $('cntPages').textContent = state.counts.pages;
+  }
+
+  function resetPages() {
+    $('pagesBody').innerHTML = '<tr><td colspan="8" class="empty-state">No pages crawled yet.</td></tr>';
+    state.counts.pages = 0;
+    $('cntPages').textContent = '0';
+  }
+
+  /* ── issues (from final report) ── */
+  function group(title, items, cls, render) {
+    if (!items || !items.length) return '';
+    return `<div class="issue-group"><h3>${esc(title)} <span class="pill ${cls === 'bad' ? 'bad' : 'warn'}">${items.length}</span></h3>
+      <ul class="issue-list">${items.map((it) =>
+        `<li class="${cls}"><span class="where">${esc(render.where(it))}</span><span class="what">${esc(render.what(it))}</span></li>`
+      ).join('')}</ul></div>`;
+  }
+
+  function renderIssues(report) {
+    const box = $('issuesBox');
+    if (!report || !report.pages) { box.innerHTML = '<div class="empty-state">Issues will appear when the audit finishes.</div>'; return; }
+    const pages = report.pages;
+
+    const jsErrors = [];
+    pages.forEach((p) => {
+      (p.pageErrors || []).forEach((e) => jsErrors.push({ where: p.url, what: 'Uncaught: ' + e.message }));
+      (p.consoleErrors || []).forEach((e) => jsErrors.push({ where: p.url, what: 'console.error: ' + e.text }));
+    });
+    const failedReqs = [];
+    pages.forEach((p) => (p.failedRequests || []).forEach((r) =>
+      failedReqs.push({ where: p.url, what: `${r.status} ${r.method} ${r.url}` })));
+    pages.forEach((p) => (p.requestFailures || []).forEach((r) =>
+      failedReqs.push({ where: p.url, what: `FAILED ${r.error} ${r.url}` })));
+
+    const brokenLinks = (report.brokenLinks || []).map((b) =>
+      ({ where: b.foundOn || '', what: `${b.status || 'ERR'} ${b.url}` }));
+
+    const seo = [];
+    pages.forEach((p) => {
+      const s = p.seo; if (!s) return;
+      const bits = [];
+      if (s.missingTitle) bits.push('missing <title>');
+      if (s.missingDescription) bits.push('missing meta description');
+      if (s.missingViewport) bits.push('missing meta viewport');
+      if (s.missingCanonical) bits.push('missing canonical');
+      if (s.missingH1) bits.push('missing <h1>');
+      if (s.missingLang) bits.push('missing html[lang]');
+      (s.brokenImages || []).forEach((u) => seo.push({ where: p.url, what: 'broken image: ' + u }));
+      if (bits.length) seo.push({ where: p.url, what: bits.join(', ') });
+      if (s.imagesMissingAlt) seo.push({ where: p.url, what: `${s.imagesMissingAlt} image(s) missing alt` });
+    });
+
+    const a11y = [];
+    pages.forEach((p) => {
+      const a = p.accessibility; if (!a) return;
+      if (a.inputsWithoutLabel) a11y.push({ where: p.url, what: `${a.inputsWithoutLabel} input(s) without label/aria` });
+      if (a.buttonsWithoutName) a11y.push({ where: p.url, what: `${a.buttonsWithoutName} button(s) without accessible name` });
+      if (a.imagesMissingAlt) a11y.push({ where: p.url, what: `${a.imagesMissingAlt} image(s) without alt` });
+    });
+
+    const html =
+      group('Broken links (4xx/5xx)', brokenLinks, 'bad', { where: (x) => x.foundOn || '—', what: (x) => x.what }) +
+      group('JavaScript errors', jsErrors, 'bad', { where: (x) => x.where, what: (x) => x.what }) +
+      group('Failed network requests', failedReqs, 'warn', { where: (x) => x.where, what: (x) => x.what }) +
+      group('SEO gaps', seo, 'warn', { where: (x) => x.where, what: (x) => x.what }) +
+      group('Accessibility gaps', a11y, 'warn', { where: (x) => x.where, what: (x) => x.what });
+
+    box.innerHTML = html || '<div class="empty-state">🎉 No issues found — the site is clean.</div>';
+    const total = brokenLinks.length + jsErrors.length + failedReqs.length + seo.length + a11y.length;
+    state.counts.issues = total;
+    $('cntIssues').textContent = total;
+  }
+
+  /* ── tools (from final report) ── */
+  function renderTools(report) {
+    const box = $('toolsBox');
+    if (!report || !report.pages) { box.innerHTML = '<div class="empty-state">Auto-tested tools will appear here.</div>'; return; }
+    const cards = [];
+    report.pages.forEach((p) => (p.tools || []).forEach((t) => cards.push({ page: p, tool: t })));
+    if (!cards.length) {
+      box.innerHTML = '<div class="empty-state">No interactive tools, forms or uploads were detected on the crawled pages.</div>';
+      state.counts.tools = 0; $('cntTools').textContent = '0';
+      return;
+    }
+    box.innerHTML = '<div class="tool-grid">' + cards.map(({ page, tool }) => {
+      const ok = tool.outcome === 'working';
+      const skipped = tool.outcome === 'skipped';
+      const pill = skipped
+        ? '<span class="pill mute">○ skipped</span>'
+        : `<span class="pill ${ok ? 'ok' : 'bad'}">${ok ? '✓ working' : '✗ broken'}</span>`;
+      return `<div class="tool-card ${skipped ? '' : ok ? 'working' : 'broken'}">
+        <div class="tool-head">
+          <span class="tool-type">${esc(tool.type)}</span>
+          ${pill}
+        </div>
+        <div class="tool-url" title="${esc(page.url)}">${esc(page.url)}</div>
+        <div class="tool-action">${tool.action ? 'Action: <b>' + esc(tool.action) + '</b>' : 'No action button'}${tool.accept ? ' · accept: ' + esc(tool.accept) : ''}${tool.asset ? ' · file: ' + esc(tool.asset) : ''}</div>
+        <div class="tool-detail">${esc(tool.detail || '')}</div>
+      </div>`;
+    }).join('') + '</div>';
+    state.counts.tools = cards.length;
+    $('cntTools').textContent = cards.length;
+  }
+
+  /* ── saved reports ── */
+  async function loadReports() {
+    const box = $('reportsBox');
+    try {
+      const res = await fetch('/api/reports');
+      const data = await res.json();
+      const list = data.reports || [];
+      if (!list.length) { box.innerHTML = '<div class="empty-state">No reports saved yet.</div>'; return; }
+      box.innerHTML = list.map((r) => `
+        <div class="report-row">
+          <span class="fname">${esc(r.file)}</span>
+          <span class="fmeta">${(r.size / 1024).toFixed(1)} KB · ${new Date(r.mtime).toLocaleString()}</span>
+          <a href="/api/reports/${encodeURIComponent(r.file)}" download>download</a>
+        </div>`).join('');
+    } catch (_) {
+      box.innerHTML = '<div class="empty-state">Could not load reports.</div>';
+    }
+  }
+
+  /* ── event handling ── */
+  function handleEvent(ev) {
+    if (ev == null) return;                       // stream end marker
+    if (typeof ev.seq === 'number') {
+      if (ev.seq < state.lastSeq) return;         // dedupe SSE vs polling
+      state.lastSeq = ev.seq + 1;                 // next expected seq
+    }
+    switch (ev.type) {
+      case 'log':
+        log(ev.level || 'info', ev.message, ev.ts);
+        break;
+      case 'page:start':
+        log('event', `→ [${ev.index}/${ev.max}] ${ev.url}  (queue: ${ev.queued})`, ev.ts);
+        setStatus(`Scanning page ${ev.index}/${ev.max}…`, 'running');
+        setProgress(ev.index - 1, ev.max);
+        break;
+      case 'page:done': {
+        const p = ev.page;
+        addPageRow(p, ev.index);
+        const mark = p.classification === 'workingTools' ? '✓ tool OK'
+          : p.classification === 'brokenTools' ? '✗ tool BROKEN' : 'static';
+        log(p.classification === 'brokenTools' ? 'warn' : 'success',
+          `  ${p.status || 'ERR'} · ${mark} · ${p.jsErrors} JS err · ${p.durationMs}ms — ${p.title || p.url}`, ev.ts);
+        setProgress(ev.index, ev.max);
+        break;
+      }
+      case 'progress':
+        setProgress(ev.crawled, ev.max);
+        break;
+      case 'status':
+        onFinal(ev);
+        break;
+      case 'done':
+        applySummary(ev.summary);
+        break;
+    }
+  }
+
+  async function onFinal(ev) {
+    if (state.finalHandled) return;
+    state.finalHandled = true;
+    stopStreams();
+    state.status = ev.status;
+    clearInterval(state.timer);
+
+    if (ev.status === 'done' || ev.status === 'cancelled') {
+      setProgress(ev.summary ? ev.summary.pagesCrawled : 0, 1);
+      if (ev.summary) applySummary(ev.summary);
+      $('cancelBtn').style.display = 'none';
+      $('startBtn').style.display = 'none';
+      $('againBtn').style.display = 'inline-block';
+      $('dlBtn').disabled = false;
+      if (ev.status === 'done') setStatus('Loading report…', 'running');
+      const gotReport = await fetchReportWithRetry();   // fills Issues + Tools first
+      setStatus(ev.status === 'done'
+        ? `Audit complete — ${ev.summary ? ev.summary.pagesCrawled : 0} page(s) scanned`
+        : 'Audit cancelled', ev.status === 'done' ? 'done' : 'error');
+      if (!gotReport) {
+        log('warn', `Could not load the report after ${REPORT_TRIES} tries — use the Saved reports tab to open it.`);
+      }
+    } else if (ev.status === 'error') {
+      setStatus(`Audit failed — ${ev.error || 'unknown error'}`, 'error');
+      log('error', 'Audit failed: ' + (ev.error || 'unknown error'));
+      $('cancelBtn').style.display = 'none';
+      $('startBtn').style.display = '';
+      $('againBtn').style.display = 'inline-block';
+    }
+  }
+
+  async function fetchReport() {
+    if (!state.jobId) return false;
+    try {
+      const res = await fetch(`/api/audit/${state.jobId}/report`);
+      if (!res.ok) return false;
+      const report = await res.json();
+      state.gotFinal = true;
+      renderIssues(report);
+      renderTools(report);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /* the report endpoint can answer 409 while the job settles, or the
+     network can blip — retry before we call the audit finished.
+     The status stays on "Loading report…" the whole time; one log line
+     reports the outcome if every try fails. */
+  const REPORT_TRIES = 4;
+  async function fetchReportWithRetry(delayMs = 800) {
+    for (let i = 1; i <= REPORT_TRIES; i++) {
+      if (await fetchReport()) return true;
+      if (i < REPORT_TRIES) await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+    return false;
+  }
+
+  /* ── streams: SSE with polling fallback ── */
+  function startStreams() {
+    stopStreams();
+    try {
+      const es = new EventSource(`/api/audit/${state.jobId}/events?from=${state.lastSeq}`);
+      state.es = es;
+      es.onmessage = (m) => {
+        try { handleEvent(JSON.parse(m.data)); } catch (_) {}
+        if (state.status === 'done') es.close();
+      };
+      es.onerror = () => {
+        // fall back to polling if the SSE stream cannot be established
+        es.close();
+        state.es = null;
+        startPolling();
+      };
+    } catch (_) {
+      startPolling();
+    }
+    // safety poll regardless (keeps progress alive through flaky proxies)
+    startPolling(true);
+  }
+
+  function startPolling(quiet) {
+    if (state.pollTimer) return;
+    state.pollTimer = setInterval(async () => {
+      if (!state.jobId) return;
+      try {
+        const res = await fetch(`/api/audit/${state.jobId}?from=${state.lastSeq}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        (data.events || []).forEach(handleEvent);
+        if (data.status === 'done' || data.status === 'error' || data.status === 'cancelled') {
+          if (!state.gotFinal && data.summary) applySummary(data.summary);
+          if (data.status !== 'running' && data.status !== 'queued') {
+            if (!state.finalHandled) {
+              state.finalHandled = true;
+              onFinal({ status: data.status, summary: data.summary, error: data.error });
+            }
+          }
+        } else if (!quiet && data.status === 'running') {
+          // keep the elapsed timer honest
+        }
+      } catch (_) { /* transient */ }
+    }, 2000);
+  }
+
+  function stopStreams() {
+    if (state.es) { try { state.es.close(); } catch (_) {} state.es = null; }
+    if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; }
+  }
+
+  /* ── controls ── */
+  function resetUi() {
+    stopStreams();
+    state.jobId = null; state.lastSeq = 0;
+    state.gotFinal = false; state.finalHandled = false; state.startedAt = 0;
+    logCount = 0; $('cntLog').textContent = '0';
+    $('logBox').innerHTML = '<div class="log-empty">Logs will stream here once an audit starts…</div>';
+    resetStats(); resetPages();
+    state.counts.issues = 0; $('cntIssues').textContent = '0';
+    state.counts.tools = 0; $('cntTools').textContent = '0';
+    $('issuesBox').innerHTML = '<div class="empty-state">Issues will appear when the audit finishes.</div>';
+    $('toolsBox').innerHTML = '<div class="empty-state">Auto-tested tools will appear here.</div>';
+    $('barFill').style.width = '0%';
+    $('dlBtn').disabled = true;
+    $('againBtn').style.display = 'none';
+    $('cancelBtn').style.display = 'none';
+    $('startBtn').style.display = '';
+    setStatus('Idle — waiting for a URL', '');
+  }
+
+  async function startAudit() {
+    const raw = $('urlInput').value.trim();
+    if (!raw) { $('urlInput').focus(); setStatus('Enter a URL first', 'error'); return; }
+    const maxPages = $('depthSelect').value;
+
+    resetUi();
+    state.status = 'queued';
+    state.startedAt = Date.now();
+    $('startBtn').disabled = true;
+    $('cancelBtn').style.display = 'inline-block';
+    setStatus('Queued…', 'running');
+    log('info', `Requesting audit of ${raw} (depth ${maxPages === '1000' ? 'all' : maxPages + ' pages'})…`);
+
+    try {
+      const res = await fetch('/api/audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: raw, maxPages }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'request failed');
+      state.jobId = data.id;
+      state.status = 'running';
+      log('success', `Job ${data.id.slice(0, 8)} accepted — ${data.url}`);
+      state.timer = setInterval(tickTimer, 1000);
+      startStreams();
+      $('startBtn').disabled = true;
+    } catch (err) {
+      state.status = 'error';
+      setStatus('Failed to start: ' + err.message, 'error');
+      log('error', 'Failed to start audit: ' + err.message);
+      $('startBtn').disabled = false;
+      $('cancelBtn').style.display = 'none';
+    }
+  }
+
+  async function cancelAudit() {
+    if (!state.jobId) return;
+    try { await fetch(`/api/audit/${state.jobId}/cancel`, { method: 'POST' }); } catch (_) {}
+    log('warn', 'Cancellation requested…');
+  }
+
+  $('startBtn').addEventListener('click', startAudit);
+  $('cancelBtn').addEventListener('click', cancelAudit);
+  $('againBtn').addEventListener('click', () => { resetUi(); $('urlInput').focus(); $('urlInput').select(); });
+  $('dlBtn').addEventListener('click', () => {
+    if (state.jobId) window.open(`/api/audit/${state.jobId}/download`, '_blank');
+  });
+  $('urlInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') startAudit(); });
+
+  // deep-link: /?url=https://example.com
+  const params = new URLSearchParams(location.search);
+  if (params.get('url')) $('urlInput').value = params.get('url');
+  loadReports();
+})();
+</script>
+</body>
+</html>

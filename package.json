@@ -1,0 +1,29 @@
+{
+  "name": "site-audit-engine",
+  "version": "1.0.0",
+  "description": "Universal Website Audit & Functional Tool-Testing Engine — Playwright + Express + optional Telegram alerts",
+  "main": "auditor.js",
+  "scripts": {
+    "start": "node server.js",
+    "audit": "node auditor.js",
+    "install:browsers": "playwright install chromium",
+    "test:site": "node test/site-server.js"
+  },
+  "keywords": [
+    "audit",
+    "seo",
+    "accessibility",
+    "playwright",
+    "crawler",
+    "tool-testing"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "playwright": "^1.49.1"
+  }
+}

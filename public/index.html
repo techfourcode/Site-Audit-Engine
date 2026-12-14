@@ -664,7 +664,7 @@
     $('scoreNum').textContent = score;
     $('scoreNum').className = 'score-num ' + (score >= 70 ? 'ok' : score >= 50 ? 'warn' : 'bad');
     $('scoreNote').textContent =
-      `${s.grade || '—'} · average of ${s.pagesCrawled || 0} page(s)` +
+      `${s.grade || '—'} · ${report.viewport || 'desktop'} · average of ${s.pagesCrawled || 0} page(s)` +
       (s.slowPages ? ` · ${s.slowPages} slow` : '');
     $('vTtfb').textContent = fmtMs(s.avgTtfbMs);
     $('vFcp').textContent = fmtMs(s.avgFcpMs);
@@ -845,7 +845,7 @@
     $('compareResult').innerHTML = `
       ${warnHtml}
       <div class="cmp-cards">
-        <div class="cmp-card"><div class="k">Site score</div><div class="v">${bScore} → ${hScore} (${fmtDelta(siteDelta)})</div></div>
+        <div class="cmp-card"><div class="k">Site score (${esc(base.viewport || 'desktop')} → ${esc(head.viewport || 'desktop')})</div><div class="v">${bScore} → ${hScore} (${fmtDelta(siteDelta)})</div></div>
         <div class="cmp-card"><div class="k">Fixed issues</div><div class="v cmp-delta up">${fixed.length}</div></div>
         <div class="cmp-card"><div class="k">New regressions</div><div class="v cmp-delta down">${regressions.length}</div></div>
       </div>

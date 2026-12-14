@@ -193,3 +193,9 @@ Or pull the prebuilt image from GitHub Container Registry:
 docker pull ghcr.io/techfourcode/site-audit-engine:latest
 docker run --rm -p 3000:3000 -v $(pwd)/reports:/app/reports ghcr.io/techfourcode/site-audit-engine:latest
 ```
+
+Or run with Docker Compose:
+
+```bash
+docker compose up -d
+```

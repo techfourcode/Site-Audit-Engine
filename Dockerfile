@@ -1,5 +1,7 @@
 FROM node:20-bookworm-slim
 
+LABEL org.opencontainers.image.source="https://github.com/techfourcode/Site-Audit-Engine"
+
 WORKDIR /app
 
 COPY package.json package-lock.json ./

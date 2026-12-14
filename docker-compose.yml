@@ -1,0 +1,9 @@
+services:
+  site-audit-engine:
+    image: ghcr.io/techfourcode/site-audit-engine:latest
+    build: .
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./reports:/app/reports
+    restart: unless-stopped

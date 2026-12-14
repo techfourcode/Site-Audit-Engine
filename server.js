@@ -1,0 +1,299 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * server.js — lightweight Express server + Web Dashboard
+ * ======================================================
+ *   npm start        →  http://localhost:3000
+ *
+ * Endpoints
+ *   GET  /                        single-page dashboard (public/index.html)
+ *   GET  /api/health              liveness
+ *   POST /api/audit               { url, maxPages } → { id, … } (queued)
+ *   GET  /api/audit/:id?from=N    job status + progress + new events (poll)
+ *   GET  /api/audit/:id/events    Server-Sent Events live stream
+ *   GET  /api/audit/:id/report    final structured report (JSON)
+ *   GET  /api/audit/:id/download  report as a downloadable file
+ *   POST /api/audit/:id/cancel    request a graceful abort
+ *   GET  /api/reports             previously saved report files
+ *   GET  /api/reports/:file       fetch any saved report file
+ *
+ * Audits run sequentially (one Chromium at a time) so the dashboard can
+ * never melt the box. Dummy upload assets are generated on startup.
+ */
+
+require('dotenv').config();
+
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const express = require('express');
+
+const { auditWebsite, normalizeTarget, HARD_PAGE_CAP } = require('./auditor');
+const { ensureAssets } = require('./assets');
+
+const PORT = Number(process.env.PORT) || 3000;
+const REPORTS_DIR = path.join(__dirname, 'reports');
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const DEFAULT_MAX_PAGES = clampMaxPages(process.env.MAX_PAGES_DEFAULT) || 10;
+
+const app = express();
+app.disable('x-powered-by');
+app.use(express.json({ limit: '64kb' }));
+
+/* ── boot: assets + reports dir ── */
+const assets = ensureAssets();
+fs.mkdirSync(REPORTS_DIR, { recursive: true });
+console.log(`[boot] sample assets ready → ${assets.dir}`);
+console.log(`[boot] reports dir       → ${REPORTS_DIR}`);
+
+/* ───────────────────────── job registry ───────────────────────── */
+
+const jobs = new Map();
+const pending = [];
+let running = null;
+const MAX_EVENTS_PER_JOB = 5000;
+
+function clampMaxPages(v) {
+  if (v === undefined || v === null || v === '') return null;
+  const s = String(v).toLowerCase();
+  if (s === 'all' || s === '0') return HARD_PAGE_CAP;
+  const n = parseInt(s, 10);
+  if (Number.isNaN(n)) return null;
+  return Math.max(1, Math.min(n, HARD_PAGE_CAP));
+}
+
+function pushEvent(job, ev) {
+  const seq = job.events.length;
+  const event = { seq, ...ev };
+  if (job.events.length < MAX_EVENTS_PER_JOB) job.events.push(event);
+  for (const send of job.clients) {
+    try { send(event); } catch (_) { /* client vanished */ }
+  }
+}
+
+async function pump() {
+  if (running || pending.length === 0) return;
+  const job = pending.shift();
+  running = job;
+  job.status = 'running';
+  job.startedAt = new Date().toISOString();
+  pushEvent(job, { type: 'log', level: 'info', message: `Job accepted — auditing ${job.url}` });
+
+  try {
+    const report = await auditWebsite(job.url, {
+      maxPages: job.maxPages,
+      headless: process.env.HEADLESS !== 'false',
+      saveReport: true,
+      notify: true,
+      onEvent: (ev) => pushEvent(job, ev),
+      shouldAbort: () => job.abort,
+    });
+    job.report = report;
+    job.reportPath = report.reportPath || null;
+    job.status = report.aborted ? 'cancelled' : 'done';
+  } catch (err) {
+    job.error = String(err && err.message ? err.message : err);
+    job.status = 'error';
+    pushEvent(job, { type: 'log', level: 'error', message: `Audit failed: ${job.error}` });
+  } finally {
+    job.finishedAt = new Date().toISOString();
+    pushEvent(job, {
+      type: 'status',
+      status: job.status,
+      summary: job.report ? job.report.summary : null,
+      reportPath: job.reportPath,
+      error: job.error,
+    });
+    for (const send of [...job.clients]) { try { send(null); } catch (_) {} }
+    job.clients.clear();
+    running = null;
+    setImmediate(pump);
+  }
+}
+
+/* ───────────────────────── API routes ───────────────────────── */
+
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, uptime: process.uptime(), jobs: jobs.size, running: running ? running.id : null });
+});
+
+app.post('/api/audit', (req, res) => {
+  const body = req.body || {};
+  let url;
+  try {
+    url = normalizeTarget(body.url);
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+  const maxPages = clampMaxPages(body.maxPages) || DEFAULT_MAX_PAGES;
+
+  const job = {
+    id: crypto.randomUUID(),
+    url,
+    maxPages,
+    status: 'queued',
+    abort: false,
+    events: [],
+    clients: new Set(),
+    progress: { crawled: 0, max: maxPages, queued: 0 },
+    report: null,
+    reportPath: null,
+    error: null,
+    createdAt: new Date().toISOString(),
+    startedAt: null,
+    finishedAt: null,
+  };
+  jobs.set(job.id, job);
+  pending.push(job);
+  pushEvent(job, { type: 'log', level: 'info', message: `Queued audit of ${url} (max ${maxPages} pages)` });
+  pump();
+
+  res.status(202).json({
+    id: job.id,
+    url: job.url,
+    maxPages: job.maxPages,
+    status: job.status,
+    position: pending.indexOf(job) + (running ? 1 : 0),
+  });
+});
+
+function getJob(req, res) {
+  const job = jobs.get(req.params.id);
+  if (!job) { res.status(404).json({ error: 'Unknown audit id' }); return null; }
+  return job;
+}
+
+app.get('/api/audit/:id', (req, res) => {
+  const job = getJob(req, res);
+  if (!job) return;
+  const from = Number(req.query.from || 0);
+  res.json({
+    id: job.id,
+    url: job.url,
+    maxPages: job.maxPages,
+    status: job.status,
+    progress: job.progress,
+    error: job.error,
+    reportPath: job.reportPath,
+    summary: job.report ? job.report.summary : null,
+    events: job.events.slice(Number.isFinite(from) && from > 0 ? from : 0),
+    eventCount: job.events.length,
+  });
+});
+
+app.get('/api/audit/:id/events', (req, res) => {
+  const job = jobs.get(req.params.id);
+  if (!job) return res.status(404).end();
+
+  res.set({
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  res.flushHeaders?.();
+
+  const send = (ev) => {
+    try { res.write(`data: ${JSON.stringify(ev)}\n\n`); } catch (_) {}
+  };
+
+  const from = Number(req.query.from || 0);
+  if (Number.isFinite(from) && from > 0) job.events.slice(from).forEach(send);
+  else job.events.forEach(send);
+
+  const heartbeat = setInterval(() => { try { res.write(': hb\n\n'); } catch (_) {} }, 15000);
+  job.clients.add(send);
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    job.clients.delete(send);
+  });
+});
+
+app.get('/api/audit/:id/report', (req, res) => {
+  const job = getJob(req, res);
+  if (!job) return;
+  if (!job.report) return res.status(409).json({ error: `Audit is ${job.status}`, status: job.status });
+  res.json(job.report);
+});
+
+app.get('/api/audit/:id/download', (req, res) => {
+  const job = getJob(req, res);
+  if (!job) return;
+  const file = job.reportPath;
+  if (!file || !fs.existsSync(file)) {
+    if (!job.report) return res.status(409).json({ error: `Audit is ${job.status}` });
+    const name = `audit-${job.id}.json`;
+    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+    res.type('json');
+    return res.send(JSON.stringify(job.report, null, 2));
+  }
+  const host = (() => { try { return new URL(job.url).hostname; } catch (_) { return 'site'; } })();
+  res.download(file, `${host}-audit.json`);
+});
+
+app.post('/api/audit/:id/cancel', (req, res) => {
+  const job = getJob(req, res);
+  if (!job) return;
+  if (job.status === 'queued') {
+    const i = pending.indexOf(job);
+    if (i >= 0) pending.splice(i, 1);
+    job.status = 'cancelled';
+    job.finishedAt = new Date().toISOString();
+    pushEvent(job, { type: 'status', status: 'cancelled' });
+  } else if (job.status === 'running') {
+    job.abort = true;
+    pushEvent(job, { type: 'log', level: 'warn', message: 'Cancellation requested — stopping after current page…' });
+  }
+  res.json({ ok: true, status: job.status });
+});
+
+app.get('/api/reports', (_req, res) => {
+  try {
+    const files = fs.readdirSync(REPORTS_DIR)
+      .filter((f) => f.endsWith('.json'))
+      .map((f) => {
+        const st = fs.statSync(path.join(REPORTS_DIR, f));
+        return { file: f, size: st.size, mtime: st.mtime.toISOString() };
+      })
+      .sort((a, b) => b.mtime.localeCompare(a.mtime))
+      .slice(0, 50);
+    res.json({ reports: files });
+  } catch (_) {
+    res.json({ reports: [] });
+  }
+});
+
+app.get('/api/reports/:file', (req, res) => {
+  const name = path.basename(req.params.file);
+  if (!/^[A-Za-z0-9._-]+\.json$/.test(name)) return res.status(400).json({ error: 'Bad file name' });
+  const file = path.join(REPORTS_DIR, name);
+  if (!fs.existsSync(file)) return res.status(404).json({ error: 'Report not found' });
+  res.type('json');
+  fs.createReadStream(file).pipe(res);
+});
+
+/* ── static dashboard ── */
+app.use(express.static(PUBLIC_DIR));
+app.get('/', (_req, res) => res.sendFile(path.join(PUBLIC_DIR, 'index.html')));
+app.use((req, res) => res.status(404).json({ error: `No route: ${req.method} ${req.path}` }));
+
+/* ───────────────────────── start ───────────────────────── */
+
+const server = app.listen(PORT, '0.0.0.0', () => {
+  console.log(`[boot] Site Audit Engine → http://localhost:${PORT}`);
+  console.log(`[boot] dashboard: paste any URL, pick a depth, hit "Start Audit"`);
+});
+
+// keep SSE connections alive through proxies
+server.keepAliveTimeout = 70000;
+server.headersTimeout = 75000;
+
+function shutdown(signal) {
+  console.log(`\n[shutdown] ${signal} received`);
+  if (running) running.abort = true;
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 3000).unref();
+}
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));

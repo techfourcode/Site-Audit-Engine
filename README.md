@@ -1,0 +1,131 @@
+# SiteAudit Engine
+
+A **universal, dynamic Website Audit & Functional Tool-Testing Engine** built with
+**Node.js + Express + Playwright**. Point it at *any* URL — via CLI, the web
+dashboard, or (optionally) a Telegram bot — and it will:
+
+- 🕷️ **Crawl** the site same-origin (BFS) up to a configurable page budget
+- 🔗 **Detect broken links** (internal 4xx/5xx, including unvisited/asset links)
+- ⚠️ **Capture JavaScript runtime errors** — uncaught exceptions + `console.error`
+- 🌐 **Log failed network requests** (4xx/5xx assets & API calls)
+- 📈 **Audit SEO / structure** — title, meta description, viewport, canonical, `h1`,
+  broken `<img>` (`naturalWidth === 0`), images missing `alt`, `html[lang]`
+- ♿ **Light accessibility checks** — inputs without labels, buttons without names
+- 🧰 **Auto-detect & test interactive tools** with **no site-specific selectors**:
+  - file uploads (matches `accept` → uploads `assets/sample.{pdf,png,txt}`)
+  - text / number / url / email / textarea forms (fills safe dummy values)
+  - calculators (keypad heuristic)
+  - clicks the primary action button (`convert | generate | calculate | submit | …`)
+  - verifies the outcome within 5 s: **download · new DOM result · navigation · popup**
+- 🏷️ Classifies every page: **`workingTools` · `brokenTools` · `staticPages`**
+- 📝 Saves a structured JSON report to `reports/<domain>-<timestamp>.json`
+- 📮 Sends an optional **Telegram Markdown alert** when issues are found
+
+---
+
+## Quick start
+
+```bash
+npm install
+npx playwright install chromium     # one-time browser download
+npm start                           # → http://localhost:3000  (web dashboard)
+```
+
+### CLI mode
+
+```bash
+npm run audit -- https://any-site.com
+node auditor.js https://any-site.com --max-pages=50
+node auditor.js example.com --max-pages=all --json > report.json
+```
+
+| Flag | Meaning |
+|---|---|
+| `--url=<url>` | target URL (positional arg also works) |
+| `--max-pages=<n\|all>` / `--depth=` | crawl budget: `10` (default), `50`, `all` |
+| `--headed` | run with a visible browser |
+| `--no-save` | don't write the JSON report |
+| `--json` | print the full report to stdout |
+| `--quiet` | suppress live progress lines |
+
+Exit codes: `0` clean · `1` invalid input/fatal · `2` issues found.
+
+### Web UI mode
+
+```bash
+npm start          # http://localhost:3000
+```
+
+Paste any URL → pick a depth (**10 / 50 / All**) → **Start Audit** → watch the
+live log, then inspect **Pages · Issues · Tools** tabs and download the JSON report.
+A ready-made fixture site ships with the repo:
+
+```bash
+npm run test:site               # http://localhost:8099 (intentionally broken)
+# then audit it:  node auditor.js http://localhost:8099 --max-pages=50
+```
+
+### Telegram alerts
+
+Set these in `.env` (copy from `.env.example`):
+
+```
+TELEGRAM_BOT_TOKEN=123456:ABC...
+TELEGRAM_CHAT_ID=-1001234567
+```
+
+After every audit that found **broken links, broken tools, or JS errors**, a
+Markdown summary is sent to the chat.
+
+---
+
+## Architecture
+
+```
+├── package.json          deps + scripts (start / audit / test:site)
+├── auditor.js            core module — exports auditWebsite(targetUrl, options)
+│                         + CLI mode when run directly
+├── server.js             Express API + SSE live progress + static dashboard
+├── public/index.html     single-page dashboard (no external assets)
+├── assets.js             generates assets/sample.{txt,png,pdf} on startup
+├── assets/               dummy upload files (auto-created, safe to delete)
+├── reports/              <domain>-<timestamp>.json audit reports
+├── test/site-server.js   zero-dep fixture site with every audit branch
+└── .env                  PORT, MAX_PAGES_DEFAULT, HEADLESS, TELEGRAM_*
+```
+
+### API
+
+| Method | Route | Purpose |
+|---|---|---|
+| `POST` | `/api/audit` | `{ url, maxPages }` → `{ id }` (jobs queue, one browser at a time) |
+| `GET` | `/api/audit/:id/events` | Server-Sent Events live stream |
+| `GET` | `/api/audit/:id?from=N` | status + progress + events (polling fallback) |
+| `GET` | `/api/audit/:id/report` | final structured report |
+| `GET` | `/api/audit/:id/download` | report as a file download |
+| `POST` | `/api/audit/:id/cancel` | graceful abort between pages |
+| `GET` | `/api/reports` · `/api/reports/:file` | list / fetch saved reports |
+
+### Using it as a library
+
+```js
+const { auditWebsite } = require('./auditor');
+
+const report = await auditWebsite('https://example.com', {
+  maxPages: 25,
+  onEvent: (ev) => console.log(ev.type, ev),   // live progress
+  shouldAbort: () => false,                     // cooperative cancellation
+});
+console.log(report.summary);
+```
+
+## Reliability notes
+
+- Every page is wrapped in `try/catch` with strict navigation / interaction /
+  outcome timeouts — slow third-party scripts can't hang the scanner.
+- Dialogs are auto-dismissed, renderer crashes are recorded, `net::ERR_ABORTED`
+  noise is filtered, per-page error lists are capped.
+- “All” depth is hard-capped at **1000 pages**; unvisited internal links are
+  probed with lightweight HTTP requests instead of being loaded.
+- Audits run **server-side** in headless Chromium — the dashboard machine never
+  needs to reach the target directly from the browser.

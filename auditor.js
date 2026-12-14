@@ -1093,6 +1093,7 @@ async function auditWebsite(targetUrl, options = {}) {
     saveReport: options.saveReport !== false,
     notify: options.notify !== false,
     onEvent: options.onEvent,
+    mobile: Boolean(options.mobile),
     shouldAbort: typeof options.shouldAbort === 'function' ? options.shouldAbort : () => false,
     reportsDir: options.reportsDir || path.join(__dirname, 'reports'),
   };
@@ -1131,6 +1132,7 @@ async function auditWebsite(targetUrl, options = {}) {
     engine: 'site-audit-engine/1.0',
     targetUrl: normalized,
     origin,
+    viewport: opts.mobile ? 'mobile' : 'desktop',
     startedAt: startedAt.toISOString(),
     finishedAt: null,
     durationMs: 0,

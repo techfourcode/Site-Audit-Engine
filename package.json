@@ -7,7 +7,8 @@
     "start": "node server.js",
     "audit": "node auditor.js",
     "install:browsers": "playwright install chromium",
-    "test:site": "node test/site-server.js"
+    "test:site": "node test/site-server.js",
+    "test": "node test/run-test.js"
   },
   "keywords": [
     "audit",

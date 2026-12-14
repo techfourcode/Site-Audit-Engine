@@ -332,9 +332,20 @@ async function main() {
       assert.strictEqual(isBlockedPrivateHost('fdic.gov'), false, 'fdic.gov should not be blocked');
       assert.strictEqual(isBlockedPrivateHost('fc-news.example.com'), false, 'fc-news.example.com should not be blocked');
       assert.strictEqual(isBlockedPrivateHost('::ffff:a9fe:a9fe'), true, 'hex IPv6-mapped metadata IP should be blocked');
+      assert.strictEqual(isBlockedPrivateHost('::'), true, 'IPv6 :: should be blocked');
 
-      // Private-IP redirect inside auditor.js must be aborted
-      const redirServer = http.createServer((_req, res) => {
+      // Private-IP redirect inside auditor.js (both page navigation and probed asset link) must be aborted
+      const redirServer = http.createServer((req, res) => {
+        if (req.url === '/probe.png') {
+          res.writeHead(302, { Location: 'http://169.254.169.254/latest/meta-data/' });
+          res.end();
+          return;
+        }
+        if (req.url === '/page-with-probe') {
+          res.writeHead(200, { 'Content-Type': 'text/html' });
+          res.end('<html><body><a href="/probe.png">img</a></body></html>');
+          return;
+        }
         res.writeHead(302, { Location: 'http://169.254.169.254/latest/meta-data/' });
         res.end();
       });
@@ -342,6 +353,9 @@ async function main() {
       try {
         const redirReport = await auditWebsite('http://127.0.0.1:18100/', { maxPages: 1, headless: true });
         assert.strictEqual(redirReport.pages[0].status, 0, 'redirect to metadata IP should be aborted');
+        const probeReport = await auditWebsite('http://127.0.0.1:18100/page-with-probe', { maxPages: 1, headless: true });
+        const probeCheck = probeReport.statusChecks.find((c) => c.url.endsWith('/probe.png'));
+        assert(probeCheck && probeCheck.status === 0, 'probed link redirect to metadata IP should be blocked');
       } finally {
         redirServer.close();
       }

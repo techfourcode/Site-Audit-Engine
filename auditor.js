@@ -1175,16 +1175,9 @@ async function auditWebsite(targetUrl, options = {}) {
     if (process.env.ALLOW_PRIVATE_TARGETS !== 'true') {
       await context.route('**/*', (route) => {
         try {
-          let h = new URL(route.request().url()).hostname.toLowerCase().replace(/^\[|\]$/g, '');
-          if (h.startsWith('::ffff:')) h = h.slice(7);
-          const blocked =
-            h === '0.0.0.0' ||
-            h.startsWith('169.254.') ||
-            h.startsWith('10.') ||
-            h.startsWith('192.168.') ||
-            /^172\.(1[6-9]|2\d|3[01])\./.test(h) ||
-            (h.includes(':') && h !== '::1' && (h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd')));
-          if (blocked) return route.abort('blockedbyclient');
+          if (isBlockedPrivateHost(new URL(route.request().url()).hostname)) {
+            return route.abort('blockedbyclient');
+          }
         } catch (_) {}
         return route.continue();
       });
@@ -1670,7 +1663,27 @@ async function cliMain() {
 
 /* ───────────────────── exports ───────────────────── */
 
-module.exports = { auditWebsite, normalizeTarget, HARD_PAGE_CAP };
+function isBlockedPrivateHost(hostname) {
+  let h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (h.startsWith('::ffff:')) {
+    const rest = h.slice(7);
+    const hex = rest.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    if (hex) {
+      const a = parseInt(hex[1], 16);
+      const b = parseInt(hex[2], 16);
+      h = `${(a >> 8) & 255}.${a & 255}.${(b >> 8) & 255}.${b & 255}`;
+    } else {
+      h = rest;
+    }
+  }
+  if (!h || h === 'localhost' || h === '127.0.0.1' || h === '::1') return false;
+  if (h === '0.0.0.0' || h.startsWith('169.254.') || h.startsWith('10.') || h.startsWith('192.168.')) return true;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
+  if (h.includes(':') && (h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd'))) return true;
+  return false;
+}
+
+module.exports = { auditWebsite, normalizeTarget, HARD_PAGE_CAP, isBlockedPrivateHost };
 
 if (require.main === module) {
   cliMain();

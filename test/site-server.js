@@ -8,6 +8,9 @@
  *   - a broken internal link (404) and an internal asset link (404)
  *   - a JS console error + an uncaught error
  *   - a 500 API call (failed network request)
+ *   - robots.txt + sitemap.xml, with an orphan page the crawl cannot reach
+ *     and two pages that are missing from the sitemap
+ *   - a SLOW page (4.2 s response, large layout shift) for the vitals checks
  *   - a WORKING file-upload tool      (/upload.html)
  *   - a WORKING form tool             (/form.html)
  *   - a WORKING calculator            (/calc.html)
@@ -43,6 +46,7 @@ const pages = {
   <a href="/form.html">Generator form</a> ·
   <a href="/calc.html">Calculator</a> ·
   <a href="/broken-tool.html">Broken tool</a> ·
+  <a href="/slow.html">Slow page</a> ·
   <a href="/about.html">About (no SEO)</a> ·
   <a href="/missing-page.html">Dead link</a> ·
   <a href="/no-such-image.png">Dead image</a> ·
@@ -126,6 +130,22 @@ document.getElementById('run').addEventListener('click', () => {
 </script>
 `),
 
+  '/slow.html': layout('Slow page — late paint', `
+<div id="banner"></div>
+<h1>Slow page</h1>
+<p>This page answers after 4.2 s and pushes its content down after load.</p>
+<script>
+setTimeout(() => {
+  document.getElementById('banner').innerHTML = '<div style="height:600px;background:#eee">Late promo block</div>';
+}, 200);
+</script>
+`),
+
+  '/orphan-page.html': layout('Orphan page — only in the sitemap', `
+<h1>Orphan page</h1>
+<p>Nothing links here. Only the sitemap lists it.</p>
+`),
+
   '/about.html': layout('No SEO', `
 <h2>About this site</h2>
 <p>Deliberately missing title, meta description, viewport and h1 (uses h2).</p>
@@ -138,6 +158,7 @@ document.getElementById('run').addEventListener('click', () => {
 
 const server = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
+  const origin = `http://${req.headers.host}`;
 
   if (url === '/api/fail') {
     res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -152,9 +173,26 @@ const server = http.createServer((req, res) => {
     }
     res.writeHead(404); return res.end();
   }
+  if (url === '/robots.txt') {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end(`User-agent: *\nDisallow: /private\nSitemap: ${origin}/sitemap.xml\n`);
+  }
+  if (url === '/sitemap.xml') {
+    const listed = ['/', '/upload.html', '/calc.html', '/broken-tool.html', '/slow.html', '/orphan-page.html'];
+    const body = listed.map((p) => `  <url><loc>${origin}${p}</loc></url>`).join('\n');
+    res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8' });
+    return res.end(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</urlset>\n`);
+  }
   if (url === '/style.css') {
     res.writeHead(200, { 'Content-Type': 'text/css' });
     return res.end('body{font-family:sans-serif;margin:24px}');
+  }
+  if (url === '/slow.html') {
+    // slow server response: pushes TTFB and LCP past 2.5 s
+    return setTimeout(() => {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(pages[url]);
+    }, 4200);
   }
   if (pages[url]) {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });

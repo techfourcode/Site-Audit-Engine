@@ -370,6 +370,48 @@ function seoAuditScript() {
   };
 }
 
+/* Runs before any page script so LCP and layout shift are measured from
+   the first frame. addInitScript() installs it in every page of a context. */
+const CWV_INIT_SCRIPT = `(() => {
+  window.__cwv = { lcp: 0, cls: 0 };
+  try {
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) {
+        if (e.startTime > window.__cwv.lcp) window.__cwv.lcp = e.startTime;
+      }
+    }).observe({ type: 'largest-contentful-paint', buffered: true });
+  } catch (_) {}
+  try {
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) if (!e.hadRecentInput) window.__cwv.cls += e.value;
+    }).observe({ type: 'layout-shift', buffered: true });
+  } catch (_) {}
+})();`;
+
+/** Runs inside the page: speed and Core Web Vitals of the current load. */
+function metricsScript() {
+  const nav = (performance.getEntriesByType('navigation') || [])[0] || {};
+  const cwv = window.__cwv || {};
+  let fcp = 0;
+  for (const p of performance.getEntriesByType('paint') || []) {
+    if (p.name === 'first-contentful-paint') fcp = Math.round(p.startTime);
+  }
+  return {
+    ttfbMs: Math.round(nav.responseStart || 0),
+    fcpMs: fcp,
+    lcpMs: Math.round(cwv.lcp || 0),
+    cls: Number((cwv.cls || 0).toFixed(3)),
+  };
+}
+
+async function collectMetrics(page) {
+  try {
+    return await page.evaluate(metricsScript);
+  } catch (_) {
+    return null; // page crashed or navigated away
+  }
+}
+
 /** Runs inside the page: collect anchor hrefs. */
 function linkCollectScript() {
   return Array.from(document.querySelectorAll('a[href]'))
@@ -663,6 +705,120 @@ async function runToolTests(page, buffers, opts, assets) {
   return tools;
 }
 
+/* ───────────────────── score, robots.txt, sitemap ───────────────────── */
+
+const clampScore = (n) => Math.max(0, Math.min(100, Math.round(n)));
+
+function gradeFor(score) {
+  if (score >= 90) return 'excellent';
+  if (score >= 70) return 'good';
+  if (score >= 50) return 'needs work';
+  return 'poor';
+}
+
+/** 0-100 for one page. Every rule is a fixed deduction, so the number is stable. */
+function scorePage(p) {
+  let s = 100;
+  if (!p.httpOk) s -= 40;
+  if (p.crashed) s -= 40;
+  s -= Math.min(15, 5 * (p.pageErrors.length + p.consoleErrors.length));
+  s -= Math.min(9, 3 * p.failedRequests.length);
+  if (p.seo) {
+    let missing = 0;
+    if (p.seo.missingTitle) missing++;
+    if (p.seo.missingDescription) missing++;
+    if (p.seo.missingViewport) missing++;
+    if (p.seo.missingCanonical) missing++;
+    if (p.seo.missingH1) missing++;
+    if (p.seo.missingLang) missing++;
+    s -= Math.min(18, 3 * missing);
+    s -= Math.min(10, 5 * (p.seo.brokenImages || []).length);
+  }
+  if (p.accessibility) {
+    const a = p.accessibility;
+    s -= Math.min(10, 2 * (a.inputsWithoutLabel + a.buttonsWithoutName + a.imagesMissingAlt));
+  }
+  s -= Math.min(30, 15 * p.tools.filter((t) => t.outcome === 'broken').length);
+  const m = p.metrics || {};
+  if (m.lcpMs > 4000) s -= 10;
+  else if (m.lcpMs > 2500) s -= 5;
+  if (m.cls > 0.25) s -= 10;
+  else if (m.cls > 0.1) s -= 5;
+  return clampScore(s);
+}
+
+const normUrl = (u) => {
+  try {
+    const x = new URL(u);
+    x.hash = '';
+    if (x.pathname !== '/' && x.pathname.endsWith('/')) x.pathname = x.pathname.slice(0, -1);
+    return x.toString();
+  } catch (_) {
+    return null;
+  }
+};
+
+async function fetchText(context, url) {
+  const res = await context.request.get(url, {
+    timeout: 12000,
+    failOnStatusCode: false,
+    maxRedirects: 5,
+    headers: { 'user-agent': 'site-audit-engine/1.0' },
+  });
+  const status = res.status();
+  return { status, body: status === 200 ? await res.text() : '' };
+}
+
+/** Fetch robots.txt and the sitemap(s), then compare the sitemap with the crawl. */
+async function checkRobotsAndSitemap(context, origin, pages) {
+  const robots = {
+    url: `${origin}/robots.txt`, status: 0, exists: false, blocksAll: false, sitemaps: [],
+  };
+  const sitemap = {
+    url: `${origin}/sitemap.xml`, status: 0, exists: false,
+    count: 0, notCrawled: [], notInSitemap: [],
+  };
+
+  try {
+    const r = await fetchText(context, robots.url);
+    robots.status = r.status;
+    robots.exists = r.status === 200 && !/<html/i.test(r.body.slice(0, 300));
+    if (robots.exists) {
+      robots.blocksAll = /^\s*disallow:\s*\/\s*$/im.test(r.body);
+      const sitemaps = [...r.body.matchAll(/^\s*sitemap:\s*(\S+)\s*$/gim)].map((m) => m[1]);
+      robots.sitemaps = [...new Set(sitemaps)].slice(0, 10);
+    }
+  } catch (_) { /* unreachable robots.txt counts as missing */ }
+
+  const queue = robots.sitemaps.length ? robots.sitemaps.slice(0, 3) : [`${origin}/sitemap.xml`];
+  const locs = new Set();
+  let first = true;
+  for (const sm of queue) {
+    try {
+      const r = await fetchText(context, sm);
+      if (first) { sitemap.url = sm; sitemap.status = r.status; first = false; }
+      if (r.status !== 200) continue;
+      sitemap.exists = true;
+      for (const m of r.body.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)) {
+        const u = normUrl(m[1]);
+        if (u) locs.add(u);
+        if (locs.size >= 2000) break;
+      }
+    } catch (_) { /* one bad sitemap must not stop the audit */ }
+  }
+
+  sitemap.count = locs.size;
+  if (locs.size) {
+    const visited = new Set(pages.map((p) => normUrl(p.url)).filter(Boolean));
+    // a 404 page has no place in a sitemap, so only healthy pages are compared
+    const okPages = new Set(pages.filter((p) => p.httpOk).map((p) => normUrl(p.url)).filter(Boolean));
+    const listed = new Set([...locs].filter((u) => sameOrigin(u, origin)));
+    sitemap.notCrawled = clip([...listed].filter((u) => !visited.has(u)), 50);
+    sitemap.notInSitemap = clip([...okPages].filter((u) => !listed.has(u)), 50);
+  }
+  return { robots, sitemap };
+}
+
 /* ───────────────────── single-page audit ───────────────────── */
 
 async function auditSinglePage(context, url, referrer, opts, assets) {
@@ -730,6 +886,7 @@ async function auditSinglePage(context, url, referrer, opts, assets) {
     durationMs: 0,
     seo: null,
     accessibility: null,
+    metrics: null,
     consoleErrors: [],
     pageErrors: [],
     failedRequests: [],
@@ -762,6 +919,9 @@ async function auditSinglePage(context, url, referrer, opts, assets) {
       result.crashed = true;
       result.note = result.note || 'page crashed (renderer)';
     } else {
+      /* speed + Core Web Vitals (before any tool interaction) */
+      result.metrics = await collectMetrics(page);
+
       /* SEO / a11y */
       try {
         const seo = await page.evaluate(seoAuditScript);
@@ -972,6 +1132,10 @@ async function auditWebsite(targetUrl, options = {}) {
     pages: [],
     brokenLinks: [],
     statusChecks: [],
+    robots: null,
+    sitemap: null,
+    score: null,
+    grade: null,
     summary: null,
     reportPath: null,
     aborted: false,
@@ -989,6 +1153,7 @@ async function auditWebsite(targetUrl, options = {}) {
         '(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
     });
     context._auditOrigin = origin;
+    await context.addInitScript(CWV_INIT_SCRIPT);
 
     const queue = [{ url: normalized, referrer: null }];
     const queued = new Set([normalized]);
@@ -1029,6 +1194,7 @@ async function auditWebsite(targetUrl, options = {}) {
           durationMs: 0,
           seo: null,
           accessibility: null,
+          metrics: null,
           consoleErrors: [],
           pageErrors: [{ message: `page audit crashed: ${String(err.message).split('\n')[0]}`, url }],
           failedRequests: [],
@@ -1038,6 +1204,7 @@ async function auditWebsite(targetUrl, options = {}) {
           note: `page audit crashed: ${String(err.message).split('\n')[0]}`,
         };
       }
+      pageResult.score = scorePage(pageResult);
       report.pages.push(pageResult);
 
       if (pageResult.status >= 400) {
@@ -1061,6 +1228,8 @@ async function auditWebsite(targetUrl, options = {}) {
           failedRequests: pageResult.failedRequests.length,
           tools: pageResult.tools.map((t) => ({ type: t.type, outcome: t.outcome, action: t.action })),
           durationMs: pageResult.durationMs,
+          score: pageResult.score,
+          lcpMs: pageResult.metrics ? pageResult.metrics.lcpMs : 0,
         },
       });
 
@@ -1117,6 +1286,17 @@ async function auditWebsite(targetUrl, options = {}) {
       }
     }
 
+    /* robots.txt + sitemap.xml, then the site score */
+    emit(opts.onEvent, { type: 'log', level: 'info', message: 'Checking robots.txt and sitemap…' });
+    const rs = await checkRobotsAndSitemap(context, origin, report.pages);
+    report.robots = rs.robots;
+    report.sitemap = rs.sitemap;
+    emit(opts.onEvent, {
+      type: 'log',
+      level: rs.robots.exists ? 'info' : 'warn',
+      message: `robots.txt ${rs.robots.exists ? rs.robots.status : 'missing'} · sitemap ${rs.sitemap.exists ? `${rs.sitemap.count} URL(s)` : 'missing'}`,
+    });
+
     await context.close().catch(() => {});
   } finally {
     await browser.close().catch(() => {});
@@ -1124,6 +1304,18 @@ async function auditWebsite(targetUrl, options = {}) {
 
   /* ── aggregate summary ── */
   const sum = (fn) => report.pages.reduce((acc, p) => acc + fn(p), 0);
+  const pageScores = report.pages.map((p) => p.score);
+  const avgMetric = (key, digits = 0) => {
+    const vals = report.pages.map((p) => (p.metrics ? p.metrics[key] || 0 : 0)).filter((v) => v > 0);
+    return vals.length ? Number((vals.reduce((a, v) => a + v, 0) / vals.length).toFixed(digits)) : 0;
+  };
+  const avgPageScore = pageScores.length
+    ? pageScores.reduce((a, s) => a + s, 0) / pageScores.length
+    : 0;
+  const siteScore = clampScore(avgPageScore - Math.min(10, 2 * report.brokenLinks.length));
+  report.score = siteScore;
+  report.grade = gradeFor(siteScore);
+
   const summary = {
     pagesCrawled: report.pages.length,
     workingTools: report.pages.filter((p) => p.classification === 'workingTools').length,
@@ -1157,6 +1349,17 @@ async function auditWebsite(targetUrl, options = {}) {
     internalLinksDiscovered: sum((p) => p.links.internal.length),
     externalLinks: sum((p) => p.links.external),
     httpErrors: sum((p) => (p.httpOk ? 0 : 1)),
+    score: siteScore,
+    grade: report.grade,
+    avgTtfbMs: avgMetric('ttfbMs'),
+    avgFcpMs: avgMetric('fcpMs'),
+    avgLcpMs: avgMetric('lcpMs'),
+    avgCls: avgMetric('cls', 3),
+    slowPages: report.pages.filter((p) => p.metrics && p.metrics.lcpMs > 2500).length,
+    robotsExists: !!(report.robots && report.robots.exists),
+    sitemapExists: !!(report.sitemap && report.sitemap.exists),
+    sitemapUrls: report.sitemap ? report.sitemap.count : 0,
+    sitemapNotCrawled: report.sitemap ? report.sitemap.notCrawled.length : 0,
   };
   report.summary = summary;
   report.finishedAt = new Date().toISOString();
@@ -1304,6 +1507,11 @@ async function cliMain() {
     console.log(line('Broken links', s.brokenLinks, s.brokenLinks ? c.r : c.g));
     console.log(line('Missing SEO items', s.seoIssues, s.seoIssues ? c.y : c.g));
     console.log(line('Accessibility issues', s.accessibilityIssues, s.accessibilityIssues ? c.y : c.g));
+    console.log(line('Site score', `${s.score}/100 (${s.grade})`, s.score >= 70 ? c.g : s.score >= 50 ? c.y : c.r));
+    console.log(line('Avg TTFB / FCP / LCP', `${s.avgTtfbMs}ms / ${s.avgFcpMs}ms / ${s.avgLcpMs}ms`));
+    console.log(line('Avg CLS', s.avgCls));
+    console.log(line('Slow pages (LCP > 2.5s)', s.slowPages, s.slowPages ? c.y : c.g));
+    console.log(line('robots.txt / sitemap', `${s.robotsExists ? 'found' : 'missing'} / ${s.sitemapExists ? `${s.sitemapUrls} URL(s)` : 'missing'}`));
     console.log(c.b('──────────────────────────────────────────────────'));
 
     if (report.brokenLinks.length) {

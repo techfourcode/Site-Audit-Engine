@@ -6,18 +6,21 @@
 <meta name="description" content="Universal Website Audit & Functional Tool-Testing Engine" />
 <title>SiteAudit Engine — Universal Website Auditor</title>
 <link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="icon" href="/logo-mark.svg" type="image/svg+xml" />
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />
 <link rel="apple-touch-icon" href="/apple-touch-icon-180.png" />
 <link rel="manifest" href="/site.webmanifest" />
-<meta name="theme-color" content="#0A0A0A" />
+<meta name="theme-color" content="#102423" />
 <link rel="stylesheet" href="/fonts.css" />
 <style>
   :root {
     --bg2: #fafafa;
     --border: #e5e5e5;
     --border2: #d4d4d4;
-    --text: #0a0a0a;
+    --text: #102423;
+    --brand: #087f75;
+    --brand-soft: #e8f8f4;
     --muted: #737373;
     --dim: #a3a3a3;
     --green: #15803d;
@@ -51,11 +54,13 @@
   header { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; flex-wrap: wrap; }
   .logo {
     width: 44px; height: 44px; border-radius: 12px; flex: none;
-    background: var(--text);
+    background: transparent;
     display: grid; place-items: center;
   }
-  h1 { font-size: 23px; font-weight: 600; letter-spacing: -.03em; }
-  h1 span { color: var(--muted); font-weight: 500; }
+  .logo img{display:block;width:100%;height:100%;}
+  .brand-copy{flex:1;min-width:0;}
+  h1{font-size:24px;font-weight:680;letter-spacing:-.045em;}
+  h1 span{color:var(--brand);font-size:13px;font-weight:650;text-transform:uppercase;letter-spacing:.12em;margin-left:5px;vertical-align:middle;}
   .tagline { color: var(--muted); font-size: 13.5px; }
   .badge-engine {
     margin-left: auto; font-size: 12px; color: var(--muted);
@@ -101,7 +106,15 @@
   .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin-bottom: 14px; font-weight: 500; }
 
   /* ── controls ── */
-  .controls { display: flex; gap: 12px; align-items: stretch; flex-wrap: wrap; }
+  .controls { display:flex;gap:12px;align-items:stretch;flex-wrap:wrap; }
+  .audit-options{order:2;display:flex;flex:1 0 100%;gap:10px;align-items:center;flex-wrap:wrap;}
+  .audit-options label{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);border:1px solid var(--border);background:#fff;padding:8px 10px;border-radius:8px;line-height:1.3;}
+  .audit-options input{accent-color:var(--brand);}
+  .mode-badge{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border-radius:999px;background:var(--brand-soft);color:#075c52;font-size:11px;font-weight:650;white-space:nowrap;}
+  .mode-badge::before{content:"";height:6px;width:6px;border-radius:50%;background:var(--brand);}
+  .mode-badge.active{background:#fff7e6;color:#8a4b00;}
+  .mode-badge.active::before{background:#b45309;}
+  #reportSearch{padding:10px 12px;border:1px solid var(--border2);border-radius:8px;font:inherit;max-width:100%;margin:0 0 12px 6px;}
   .url-box { flex: 1 1 380px; position: relative; display: flex; align-items: center; }
   .url-box svg { position: absolute; left: 14px; opacity: .55; pointer-events: none; }
   #urlInput {
@@ -125,7 +138,7 @@
   }
   button:active { transform: translateY(1px); }
   button:disabled { opacity: .4; cursor: not-allowed; }
-  .btn-primary, .btn-green { background: var(--text); color: #fff; }
+  .btn-primary, .btn-green { background: var(--brand); color: #fff; }
   .btn-primary:hover:not(:disabled),
   .btn-green:hover:not(:disabled) { opacity: .82; }
   .btn-ghost { border: 1px solid var(--border2); color: var(--text); }
@@ -139,7 +152,7 @@
   /* ── progress ── */
   .progress-row { display: flex; align-items: center; gap: 14px; margin-top: 16px; }
   .bar { flex: 1; height: 6px; background: var(--bg2); border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
-  .bar > div { height: 100%; width: 0%; background: var(--text); border-radius: 999px; transition: width .4s ease; }
+  .bar > div { height: 100%; width: 0%; background: var(--brand); border-radius: 999px; transition: width .4s ease; }
   #statusText { font-size: 13px; color: var(--muted); font-family: var(--mono); min-width: 270px; text-align: right; }
   #statusText.running { color: var(--text); }
   #statusText.done { color: var(--green); }
@@ -191,6 +204,7 @@
   .log-empty { color: var(--dim); font-style: italic; }
 
   /* ── tables ── */
+  .mobile-table-hint{display:none;font-size:12px;color:var(--muted);margin:0 0 8px;}
   .tbl-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
   table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   th {
@@ -285,7 +299,28 @@
     .badge-engine { display: none; }
     .wrap { padding: 20px 14px 48px; }
     .card { padding: 16px; }
-    .stat .value { font-size: 25px; }
+    .stat .value { font-size:25px; }
+    header{gap:10px;align-items:flex-start;}
+    .brand-copy{flex-basis:calc(100% - 54px);}
+    .tagline{font-size:12px;}
+    .url-box{flex-basis:100%;min-width:0;}
+    .controls select{flex:1;min-width:0;}
+    .audit-options{gap:6px;}
+    .audit-options label{white-space:normal;font-size:12px;}
+    .score-card{padding:14px;}
+    .score-why-list li{flex-wrap:wrap;gap:2px;}
+    .vitals{gap:14px;}
+    .compare-bar select{min-width:0;max-width:100%;}
+    .tab{padding-left:9px;padding-right:9px;}
+    .report-row{overflow-wrap:anywhere;}
+    #panel-pages table{min-width:920px;}
+    #panel-pages td.url{min-width:220px;word-break:normal;overflow-wrap:anywhere;}
+    #panel-pages .mobile-table-hint{display:block;}
+    #panel-pages .tbl-wrap{max-width:100%;}
+    .issue-list li{flex-direction:column;align-items:stretch;gap:5px;}
+    .issue-list .where{max-width:100%;white-space:normal;overflow-wrap:anywhere;}
+    .issue-list .what{word-break:normal;overflow-wrap:anywhere;}
+
   }
 </style>
 </head>
@@ -293,20 +328,12 @@
 <div class="wrap">
 
   <header>
-    <div class="logo" aria-hidden="true">
-      <!-- SiteAudit mark: 3 bars, the tallest one lost its top -->
-      <svg width="25" height="24" viewBox="38 40 180 176" fill="#ffffff">
-        <rect x="38" y="144" width="44" height="72" rx="8"/>
-        <rect x="106" y="104" width="44" height="112" rx="8"/>
-        <rect x="174" y="136" width="44" height="80" rx="8"/>
-        <rect x="174" y="40" width="44" height="40" rx="8"/>
-      </svg>
+    <div class="logo" aria-hidden="true"><img src="/logo-mark.svg" width="44" height="44" alt="" /></div>
+    <div class="brand-copy">
+      <h1>SiteAudit <span>Engine</span></h1>
+      <div class="tagline">Inspect. Measure. Improve. — website quality and functional testing.</div>
     </div>
-    <div>
-      <h1>Site<span>Audit</span> Engine</h1>
-      <div class="tagline">Universal website audit &amp; functional tool-testing — crawl, broken links, JS errors, SEO, auto-tested tools</div>
-    </div>
-    <div class="badge-engine">playwright · express · node</div>
+    <div class="badge-engine">v1.1.0 · Playwright / Node</div>
   </header>
 
   <!-- ═══ score + vitals ═══ -->
@@ -348,11 +375,12 @@
         <option value="50">Depth: 50 pages</option>
         <option value="1000">Depth: All (max 1000)</option>
       </select>
-      <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);cursor:pointer;white-space:nowrap">
-        <input type="checkbox" id="mobileToggle" /> Mobile
-      </label>
-      <label title="Only for server-configured authorized staging origins"><input type="checkbox" id="activeToggle"> Active testing (authorized staging only)</label>
-      <label><input type="checkbox" id="notifyToggle"> Send configured alerts</label>
+      <div class="audit-options">
+        <span class="mode-badge" id="modeBadge">Passive audit</span>
+        <label><input type="checkbox" id="mobileToggle" /> Mobile viewport</label>
+        <label title="Only for server-configured authorized staging origins"><input type="checkbox" id="activeToggle"> Active testing — staging only</label>
+        <label><input type="checkbox" id="notifyToggle"> Send configured alerts</label>
+      </div>
       <button id="startBtn" class="btn-primary">Start Audit</button>
       <button id="cancelBtn" class="btn-danger">Cancel</button>
       <button id="againBtn" class="btn-green">New Audit</button>
@@ -393,7 +421,8 @@
     </div>
 
     <div class="panel" id="panel-pages">
-      <div class="tbl-wrap">
+      <p class="mobile-table-hint">Swipe the table to view all audit columns.</p>
+      <div class="tbl-wrap" tabindex="0" aria-label="Scrollable page audit results">
         <table>
           <thead><tr><th>#</th><th>URL</th><th>HTTP</th><th>Classification</th><th>JS</th><th>Req</th><th>Tools</th><th>LCP</th><th>Score</th><th>ms</th></tr></thead>
           <tbody id="pagesBody"><tr><td colspan="10" class="empty-state">No pages crawled yet.</td></tr></tbody>
@@ -873,9 +902,10 @@
     for (const u of bBroken) if (!hBroken.has(u)) fixed.push(`broken link: ${shortPath(u)}`);
     for (const u of hBroken) if (!bBroken.has(u)) regressions.push(`broken link: ${shortPath(u)}`);
 
-    const warnHtml = base.targetUrl && head.targetUrl && base.targetUrl !== head.targetUrl
+    let warnHtml = base.targetUrl && head.targetUrl && base.targetUrl !== head.targetUrl
       ? `<div class="cmp-warn">Different target URLs: <code>${esc(base.targetUrl)}</code> vs <code>${esc(head.targetUrl)}</code></div>`
       : '';
+    if((base.viewport||'desktop')!==(head.viewport||'desktop') || Boolean(base.options?.testTools)!==Boolean(head.options?.testTools))warnHtml+='<div class="cmp-warn">Different viewport or audit mode: differences are observations, not proof of a fix or regression. Re-run with matching settings for a like-for-like comparison.</div>';
 
     const listHtml = (items, empty) =>
       items.length ? `<ul>${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : `<div style="color:var(--dim);font-size:13px">${empty}</div>`;
@@ -1174,6 +1204,7 @@
     log('warn', 'Cancellation requested…');
   }
 
+  $('activeToggle').addEventListener('change',()=>{const badge=$('modeBadge'),active=$('activeToggle').checked;badge.textContent=active?'Active staging test':'Passive audit';badge.classList.toggle('active',active);});
   $('startBtn').addEventListener('click', startAudit);
   $('cancelBtn').addEventListener('click', cancelAudit);
   $('againBtn').addEventListener('click', () => { resetUi(); $('urlInput').focus(); $('urlInput').select(); });

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0 — visual refresh
+
+- Original Scanmark icon, outlined light/dark logo lockups, regenerated favicon and app icons.
+- Brand-consistent dashboard, clearer audit mode controls, actual desktop/mobile fixture screenshots.
+
 ## 1.1.0
 
 - Passive-first audit and explicit authorized staging-only active interaction.

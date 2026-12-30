@@ -1,24 +1,46 @@
 <p align="center">
-  <img src="logo/icons/mark-512-ink.png" alt="SiteAudit" width="80">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="logo/final/lockup-horizontal-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="logo/final/lockup-horizontal.svg">
+    <img src="logo/final/lockup-horizontal.svg" alt="SiteAudit Engine · Scanmark" width="460">
+  </picture>
 </p>
 
 # SiteAudit Engine
 
 [![Test](https://github.com/techfourcode/Site-Audit-Engine/actions/workflows/test.yml/badge.svg)](https://github.com/techfourcode/Site-Audit-Engine/actions/workflows/test.yml)
 
+**Inspect. Measure. Improve.**
+
+[MIT License](LICENSE) · [Scanmark branding](logo/USAGE.md)
+
+## Brand and live dashboard
+
+![SiteAudit Engine Scanmark brand identity with light and dark SVG lockups](logo/kit.png)
+
+[Editable logo masters and usage guide](logo/USAGE.md)
+
 ## Screenshots
 
-| Dashboard | Live log |
+Actual v1.1 dashboard captures from the repository's local synthetic fixture.
+Results are illustrative, not findings from a real customer website. The desktop
+audit explicitly enables staging testing; the mobile audit remains passive.
+
+| Dashboard — passive mode | Live scan log |
 | --- | --- |
 | ![Dashboard](screenshots/dash-idle.png) | ![Live log](screenshots/dash-log.png) |
 
-| Pages & scores | Issues by owner |
+| Pages and scores | Issues by owner |
 | --- | --- |
 | ![Pages](screenshots/dash-pages.png) | ![Issues](screenshots/dash-issues.png) |
 
-| Compare reports |
-| --- |
-| ![Compare](screenshots/dash-compare.png) |
+| Authorized staging tool results | Compare fixture scans (different modes, not a fix claim) |
+| --- | --- |
+| ![Tools](screenshots/dash-tools.png) | ![Compare](screenshots/dash-compare.png) |
+
+| Responsive dashboard — 390px | Responsive result screen — 390px |
+| --- | --- |
+| <img src="screenshots/dash-mobile.png" width="260" alt="Mobile audit dashboard"> | <img src="screenshots/dash-mobile-results.png" width="260" alt="Mobile passive audit results"> |
 
 A **website audit and opt-in functional tool-testing engine** built with
 **Node.js + Express + Playwright**. Point it at an authorized HTTP(S) URL — via CLI, the web

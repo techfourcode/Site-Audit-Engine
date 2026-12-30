@@ -105,7 +105,7 @@ let acc = null, op = null;
 const disp = document.getElementById('display');
 document.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
   const t = b.textContent.trim();
-  if (/^\d$/.test(t)) { disp.textContent = (disp.textContent === '0' ? '' : disp.textContent) + t; }
+  if (/^\\d$/.test(t)) { disp.textContent = (disp.textContent === '0' ? '' : disp.textContent) + t; }
   else if (t === '=') {
     const cur = parseInt(disp.textContent, 10);
     let out = cur;
@@ -203,6 +203,6 @@ const server = http.createServer((req, res) => {
 <body><h1>404</h1><p>No page at <code>${url}</code></p><a href="/">home</a></body></html>`);
 });
 
-server.listen(PORT, '0.0.0.0', () => {
+server.listen(PORT, '127.0.0.1', () => {
   console.log(`[test-site] demo fixture listening on http://localhost:${PORT}`);
 });

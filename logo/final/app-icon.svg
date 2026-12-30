@@ -1,13 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="SiteAudit app icon">
-  <title>SiteAudit — app icon</title>
-  <!-- 58 % mark inside a dark tile. No transparency; apple-touch and store icons need a solid tile. -->
-  <rect width="512" height="512" rx="115" fill="#0A0A0A"/>
-  <g transform="translate(44.8 45) scale(1.65)">
-    <g fill="#FFFFFF">
-      <rect x="38" y="144" width="44" height="72" rx="8"/>
-      <rect x="106" y="104" width="44" height="112" rx="8"/>
-      <rect x="174" y="136" width="44" height="80" rx="8"/>
-      <rect x="174" y="40" width="44" height="40" rx="8"/>
-    </g>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="SiteAudit Engine app icon"><title>SiteAudit Engine app icon</title><rect width="512" height="512" rx="116" fill="#102423"/><g transform="translate(42 42) scale(1.672)"><g fill="none" stroke="#FFFFFF" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"><path d="M79 43H43V79M177 43H213V79M213 177V213H177M79 213H43V177"/></g><g><rect x="68" y="128" width="30" height="49" rx="7" fill="#FFFFFF"/><rect x="113" y="105" width="30" height="72" rx="7" fill="#FFFFFF"/><rect x="158" y="77" width="30" height="100" rx="7" fill="#5FE4C5"/></g></g></svg>

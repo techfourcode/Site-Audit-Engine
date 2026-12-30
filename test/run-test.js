@@ -14,6 +14,9 @@ const { reportToCsv, reportToHtml, reportToPdf } = require('../report-export');
 const PORT = 18099;
 const BASE_URL = `http://127.0.0.1:${PORT}/`;
 const SERVER_PORT = 13000;
+process.env.ALLOW_PRIVATE_TARGETS='true';
+process.env.ACTIVE_TEST_ORIGINS='http://127.0.0.1:18099';
+process.env.TELEGRAM_BOT_TOKEN='';process.env.TELEGRAM_CHAT_ID='';
 const SERVER_URL = `http://127.0.0.1:${SERVER_PORT}`;
 
 function fetchBuffer(url) {
@@ -66,8 +69,7 @@ async function main() {
     console.log(`Fixture server ready on ${BASE_URL}`);
 
     const report = await auditWebsite(BASE_URL, {
-      maxPages: 20,
-      headless: true,
+      maxPages:20,headless:true,testTools:true,notify:false,
     });
 
     // 1. Summary & site score
@@ -224,6 +226,7 @@ async function main() {
       fs.writeFileSync(headPath, JSON.stringify(headReport), 'utf8');
 
       const browser = await chromium.launch({
+        ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH}:{}),
         args: ['--no-sandbox', '--disable-dev-shm-usage'],
       });
       try {
@@ -271,6 +274,7 @@ async function main() {
 
         // Dashboard Issues tab (run a quick audit in UI)
         await page.fill('#urlInput', BASE_URL);
+        await page.check('#activeToggle');
         await page.click('#startBtn');
         await page.waitForSelector('#scoreCard:not([hidden])', { timeout: 90000 });
         await page.click('.tab[data-tab="issues"]');
@@ -354,7 +358,7 @@ async function main() {
       await new Promise((r) => redirServer.listen(18100, '127.0.0.1', r));
       try {
         const redirReport = await auditWebsite('http://127.0.0.1:18100/', { maxPages: 1, headless: true });
-        assert.strictEqual(redirReport.pages[0].status, 0, 'redirect to metadata IP should be aborted');
+        assert([0,403].includes(redirReport.pages[0].status),'redirect to metadata IP should be blocked');
         const probeReport = await auditWebsite('http://127.0.0.1:18100/page-with-probe', { maxPages: 1, headless: true });
         const probeCheck = probeReport.statusChecks.find((c) => c.url.endsWith('/probe.png'));
         assert(probeCheck && probeCheck.status === 0, 'probed link redirect to metadata IP should be blocked');
@@ -408,7 +412,7 @@ async function main() {
         });
         assert.strictEqual(authed, 200, 'expected 200 with valid Bearer AUDIT_TOKEN');
         const tokDl = await fetchBuffer(`${authUrl}/api/reports/${tempReportName}?token=secret-test-token`);
-        assert.strictEqual(tokDl.status, 200, 'expected 200 for report download with ?token=');
+        assert.strictEqual(tokDl.status, 401, 'query-token credentials must not be accepted');
       } finally {
         authProc.kill();
       }

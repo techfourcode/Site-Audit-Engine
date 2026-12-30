@@ -20,8 +20,8 @@
 | --- |
 | ![Compare](screenshots/dash-compare.png) |
 
-A **universal, dynamic Website Audit & Functional Tool-Testing Engine** built with
-**Node.js + Express + Playwright**. Point it at *any* URL — via CLI, the web
+A **website audit and opt-in functional tool-testing engine** built with
+**Node.js + Express + Playwright**. Point it at an authorized HTTP(S) URL — via CLI, the web
 dashboard, or (optionally) a Telegram bot — and it will:
 
 - 🕷️ **Crawl** the site same-origin (BFS) up to a configurable page budget
@@ -37,12 +37,12 @@ dashboard, or (optionally) a Telegram bot — and it will:
 - 📈 **Audit SEO / structure** — title, meta description, viewport, canonical, `h1`,
   broken `<img>` (`naturalWidth === 0`), images missing `alt`, `html[lang]`
 - ♿ **Light accessibility checks** — inputs without labels, buttons without names
-- 🧰 **Auto-detect & test interactive tools** with **no site-specific selectors**:
+- 🧰 **Opt-in detection & heuristic testing of interactive tools** with **no site-specific selectors**:
   - file uploads (matches `accept` → uploads `assets/sample.{pdf,png,txt}`)
   - text / number / url / email / textarea forms (fills safe dummy values)
   - calculators (keypad heuristic)
-  - clicks the primary action button (`convert | generate | calculate | submit | …`)
-  - verifies the outcome within 5 s: **download · new DOM result · navigation · popup**
+  - clicks allowlisted staging tool actions, not generic submission/payment/contact actions
+  - checks for a visible or downloaded outcome within a bounded window: **download · new DOM result · navigation · popup**
 - 🏷️ Classifies every page: **`workingTools` · `brokenTools` · `staticPages`**
 - 📝 Saves a structured JSON report to `reports/<domain>-<timestamp>.json`
 - ⬇️ Downloads the same report as **JSON, CSV or PDF** — one click each
@@ -75,7 +75,7 @@ The **site score** is the average page score, minus 2 per broken link (max 10).
 ```bash
 npm install
 npx playwright install chromium     # one-time browser download
-npm start                           # → http://localhost:3000  (web dashboard)
+npm start                           # → http://127.0.0.1:3000  (web dashboard)
 ```
 
 ### CLI mode
@@ -122,7 +122,7 @@ TELEGRAM_BOT_TOKEN=123456:ABC...
 TELEGRAM_CHAT_ID=-1001234567
 ```
 
-After every audit that found **broken links, broken tools, or JS errors**, a
+If alerts are explicitly enabled, after an audit that found **broken links, broken tools, or JS errors**, a
 Markdown summary is sent to the chat.
 
 ---
@@ -199,14 +199,14 @@ Build and run the dashboard in a container with Node 20 and Playwright Chromium:
 
 ```bash
 docker build -t site-audit-engine .
-docker run --rm -p 3000:3000 -v $(pwd)/reports:/app/reports site-audit-engine
+docker run --rm -e AUDIT_TOKEN="$AUDIT_TOKEN" -p 127.0.0.1:3000:3000 -v $(pwd)/reports:/app/reports site-audit-engine
 ```
 
 Or pull the prebuilt image from GitHub Container Registry:
 
 ```bash
 docker pull ghcr.io/techfourcode/site-audit-engine:latest
-docker run --rm -p 3000:3000 -v $(pwd)/reports:/app/reports ghcr.io/techfourcode/site-audit-engine:latest
+docker run --rm -e AUDIT_TOKEN="$AUDIT_TOKEN" -p 127.0.0.1:3000:3000 -v $(pwd)/reports:/app/reports ghcr.io/techfourcode/site-audit-engine:latest
 ```
 
 Or run with Docker Compose:
@@ -215,4 +215,20 @@ Or run with Docker Compose:
 docker compose up -d
 ```
 
-Set `AUDIT_TOKEN=<secret>` to require bearer/header auth on `/api/*` (except `/api/health`). Private and cloud-metadata IP targets are blocked by default; set `ALLOW_PRIVATE_TARGETS=true` to allow them.
+Set `AUDIT_TOKEN=<secret>` to require bearer/header auth on `/api/*` (except `/api/health`). Private, reserved and cloud-metadata IP targets are blocked by default. `ALLOW_PRIVATE_TARGETS=true` is for a controlled local fixture/lab; metadata/link-local destinations still remain blocked.
+
+## v1.1 safety, quality and monitoring
+
+- **Passive audits are the default.** The browser still runs the target's normal page scripts, but mutating requests are blocked where intercepted; GET requests can themselves have side effects. Audit only authorized sites. Active checks do not guarantee business correctness and should only be used on disposable, authorized staging systems.
+- Set `ACTIVE_TEST_ORIGINS=https://staging.example.com` (comma-separated **exact origins**) and tick Active testing or pass CLI `--active`; the engine rejects active scans of all other origins. Login, payment, contact, and generic submission actions are excluded. Navigation/popups alone are not treated as verified outcomes.
+- Outbound DNS answers and redirects are validated, pinned to an allowed address through a local forward proxy and the bounded metadata GET helper. Hosted deployments must add a network-level egress firewall, resource limits and isolated browser workers; this app is not a complete security sandbox. TLS certificate checks remain enabled. Local private testing is disabled by default; metadata/link-local targets cannot be enabled by that flag.
+- Dashboard binds `127.0.0.1` by default. For a hosted deployment use `AUDIT_BIND=0.0.0.0`, a long randomly generated `AUDIT_TOKEN`, TLS at the reverse proxy, and tenant-specific isolation. Authenticate with bearer or `X-Audit-Token` headers, not query parameters. It uses in-memory dashboard token state, header-authenticated status polling and file downloads. Audit queue, request-rate, in-memory jobs/events and report storage have bounded budgets.
+- Robots allow/disallow rules are checked before crawl expansion; sitemap indexes are expanded within same-origin and bounded budgets. SEO observations include canonical URL, noindex, empty metadata and horizontal overflow. Metric values are single-run **lab observations** (not field CWV/Google rankings); missing samples are null and CLS uses session windows. Basic accessibility checks do not establish full WCAG compliance.
+- `--json` produces report JSON only and preserves documented exit statuses. Use `--no-notify` to disable alerts in CLI.
+- `AUDIT_SCHEDULES_JSON` can configure up to 20 passive audit schedules (interval >=15 minutes), e.g. `[{"url":"https://staging.example.com","intervalMinutes":1440,"maxPages":25,"mobile":false,"notify":false}]`. Status is available at authenticated `GET /api/schedules`. Scheduled alert notifications are opt-in and only sent on meaningful regression versus the previous run during the process lifetime. The first run establishes a baseline; restarts reset in-memory baselines. No alert recipient is configured by default.
+- Reports are searchable by filename/domain/date; CSV cells escape formulas from untrusted site text, and PDF rendering blocks external requests. Existing saved report files are not deleted by the tool when the storage budget is reached.
+- License: original project code under MIT (see [LICENSE](LICENSE)); bundled Geist font files under SIL Open Font License ([font license](public/fonts/OFL.txt), [upstream](https://github.com/vercel/geist-font)). Third-party dependencies retain their own licenses.
+
+### Limits and roadmap
+
+This is a single-user/local-first engine. Distributed workers, multi-tenant account isolation, browser OS sandbox and egress deployment validation, Lighthouse/axe integration, field INP data, detailed business-specific test assertions, durable database-backed schedules, email/Slack/webhook notification adapters, report retention configuration and load testing are future work. Do not expose the scanner to untrusted tenants without additional isolation.

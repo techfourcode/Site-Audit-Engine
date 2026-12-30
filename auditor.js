@@ -33,7 +33,7 @@
  */
 
 const fs = require('fs');
-const dns = require('dns').promises;
+const { isBlockedPrivateHost, parseTarget, resolveTarget, createGuardedProxy, guardedGet, authorizedActiveOrigin } = require('./network-guard');
 const path = require('path');
 const { ensureAssets } = require('./assets');
 
@@ -49,7 +49,7 @@ const MAX_STATUS_CHECKS = 60;        // cap for off-queue link status probes
 const ACTION_VERBS = [
   'convert', 'generate', 'create', 'process', 'compress', 'merge', 'split',
   'resize', 'crop', 'extract', 'calculate', 'analyze', 'analyse', 'download',
-  'submit', 'start', 'check', 'run', 'upload', 'encode', 'decode', 'parse',
+  'start', 'check', 'run', 'upload', 'encode', 'decode', 'parse',
   'preview', 'verify', 'compare', 'optimize', 'scan', 'test', 'execute',
   'open', 'read', 'render', 'export', 'import',
 ];
@@ -59,6 +59,7 @@ const ACTION_VERBS = [
 const ACTION_EXCLUDES = [
   'log in', 'login', 'sign in', 'signin', 'sign up', 'signup', 'register',
   'subscribe', 'newsletter', 'search', 'reset', 'clear', 'remove', 'delete',
+  'send', 'submit', 'contact', 'book', 'order', 'pay', 'purchase', 'checkout', 'donate', 'publish', 'confirm', 'save', 'invite', 'apply',
   'cancel', 'close', 'back', 'previous', 'prev', 'browse', 'choose',
   'select file', 'remove file', 'share', 'learn more', 'read more',
   'show more', 'cookie', 'accept all', 'reject',
@@ -70,7 +71,7 @@ const ASSET_LINK_RE = /\.(png|jpe?g|gif|svg|webp|ico|css|m?js|woff2?|ttf|otf|eot
 
 const NON_PAGE_SCHEME_RE = /^(mailto|tel|javascript|data|blob|sms|ftp):/i;
 
-const OUTCOME_OK = new Set(['download', 'navigation', 'dom-output', 'popup']);
+const OUTCOME_OK = new Set(['download', 'dom-output']);
 
 /* ─────────────────────────── helpers ─────────────────────────── */
 
@@ -102,9 +103,9 @@ function normalizeTarget(input) {
   if (!u.hostname) {
     throw new Error(`Invalid URL host: "${input}"`);
   }
+  parseTarget(u);
   u.hash = '';
   // normalize: keep "/" root, drop duplicate trailing slash on paths
-  if (u.pathname !== '/' && u.pathname.endsWith('/')) u.pathname = u.pathname.slice(0, -1);
   return u.toString();
 }
 
@@ -203,7 +204,8 @@ function toolMarkScript(policy) {
   const out = { file: null, fields: [], action: null, calc: [] };
 
   /* file upload */
-  const fileEl = Array.from(document.querySelectorAll('input[type="file"]')).find(isVisible);
+  const unsafeForm = (el) => { const f = el.form || el.closest?.('form'); return !!f && (/contact|checkout|payment|order|register|subscribe|booking|newsletter|login/i.test([f.id,f.name,f.action,f.textContent].join(' ')) || f.querySelector('input[type=password], input[autocomplete*=cc-], input[autocomplete*=one-time-code]')); };
+  const fileEl = Array.from(document.querySelectorAll('input[type="file"]')).find(el=>isVisible(el)&&!unsafeForm(el));
   if (fileEl) {
     fileEl.setAttribute('data-aud', 'file');
     out.file = { accept: (fileEl.accept || '').toLowerCase(), name: fileEl.name || fileEl.id || '' };
@@ -215,10 +217,10 @@ function toolMarkScript(policy) {
     'input[type="email"], input[type="search"], input[type="tel"], ' +
     'input:not([type]), textarea';
   const fields = Array.from(document.querySelectorAll(fieldSelector))
-    .filter((el) => isVisible(el) && !el.value && !el.readOnly);
+    .filter((el) => isVisible(el) && !el.value && !el.readOnly && !unsafeForm(el));
   const chosen = fileEl
     ? fields.filter((el) => formIndexOf(el) === formIndexOf(fileEl)).slice(0, 3)
-    : fields.slice(0, 3);
+    : fields.filter((el) => formIndexOf(el) === formIndexOf(fields[0] || {})).slice(0, 3);
   chosen.forEach((el, i) => {
     el.setAttribute('data-aud', `field-${i}`);
     out.fields.push({
@@ -251,7 +253,7 @@ function toolMarkScript(policy) {
 
   const candidates = buttons.filter(
     (b) =>
-      !b.disabled &&
+      !b.disabled && !unsafeForm(b.el) && (preferForm===-1 || b.formIndex===preferForm) &&
       vRe.test(b.text) &&
       !xRe.test(b.text) &&
       !/password|captcha|otp/i.test(b.text)
@@ -265,7 +267,7 @@ function toolMarkScript(policy) {
 
   if (!pick && preferForm !== -1) {
     // same-form submit button even without a verb match (e.g. "Go")
-    pick = buttons.find((b) => !b.disabled && b.formIndex === preferForm && (b.type === 'submit' || /^(go|ok|continue|apply|send)$/i.test(b.text))) || null;
+    pick = buttons.find((b) => !b.disabled && b.formIndex === preferForm && !xRe.test(b.text) && /^(go|calculate|convert|generate|run|preview|test|process)$/i.test(b.text)) || null;
   }
   // NOTE: never fall back to arbitrary page-level buttons — clicking an
   // unrelated control would misclassify informational pages as tools.
@@ -355,10 +357,11 @@ function seoAuditScript() {
 
   return {
     title: (document.title || '').trim(),
-    metaDescription: !!q('meta[name="description" i]'),
+    metaDescription: !!(q('meta[name="description" i]')?.content || '').trim(),
     descriptionContent: (q('meta[name="description" i]') || {}).content || '',
     viewport: !!q('meta[name="viewport" i]'),
-    canonical: !!q('link[rel="canonical" i]'),
+    canonical: !!(q('link[rel="canonical" i]')?.getAttribute('href')||'').trim(),
+    canonicalUrl:q('link[rel="canonical" i]')?.href||'',noindex:/(?:^|[,\s])noindex(?:$|[,\s])/i.test(q('meta[name="robots" i]')?.content||''),titleLength:(document.title||'').trim().length,descriptionLength:(q('meta[name="description" i]')?.content||'').trim().length,horizontalOverflow:document.documentElement.scrollWidth>innerWidth+2,
     h1Count: document.querySelectorAll('h1').length,
     h1Text: (q('h1') || {}).textContent ? q('h1').textContent.trim().slice(0, 120) : '',
     lang: (document.documentElement.getAttribute('lang') || '').trim(),
@@ -374,7 +377,7 @@ function seoAuditScript() {
 /* Runs before any page script so LCP and layout shift are measured from
    the first frame. addInitScript() installs it in every page of a context. */
 const CWV_INIT_SCRIPT = `(() => {
-  window.__cwv = { lcp: 0, cls: 0 };
+  window.__cwv = { lcp: null, cls: 0, session: 0, first: 0, last: 0 };
   try {
     new PerformanceObserver((list) => {
       for (const e of list.getEntries()) {
@@ -384,7 +387,7 @@ const CWV_INIT_SCRIPT = `(() => {
   } catch (_) {}
   try {
     new PerformanceObserver((list) => {
-      for (const e of list.getEntries()) if (!e.hadRecentInput) window.__cwv.cls += e.value;
+      for (const e of list.getEntries()) if (!e.hadRecentInput) { const c=window.__cwv;if(c.last&&e.startTime-c.last<1000&&e.startTime-c.first<5000)c.session+=e.value;else{c.session=e.value;c.first=e.startTime;}c.last=e.startTime;c.cls=Math.max(c.cls,c.session); }
     }).observe({ type: 'layout-shift', buffered: true });
   } catch (_) {}
 })();`;
@@ -393,15 +396,15 @@ const CWV_INIT_SCRIPT = `(() => {
 function metricsScript() {
   const nav = (performance.getEntriesByType('navigation') || [])[0] || {};
   const cwv = window.__cwv || {};
-  let fcp = 0;
+  let fcp = null;
   for (const p of performance.getEntriesByType('paint') || []) {
     if (p.name === 'first-contentful-paint') fcp = Math.round(p.startTime);
   }
   return {
-    ttfbMs: Math.round(nav.responseStart || 0),
+    ttfbMs: nav.responseStart == null ? null : Math.round(nav.responseStart),
     fcpMs: fcp,
-    lcpMs: Math.round(cwv.lcp || 0),
-    cls: Number((cwv.cls || 0).toFixed(3)),
+    lcpMs: cwv.lcp == null ? null : Math.round(cwv.lcp),
+    cls: cwv.cls == null ? null : Number(cwv.cls.toFixed(3)),
   };
 }
 
@@ -453,77 +456,32 @@ async function safeSnapshot(page) {
  * current error counters. MUST be taken before the click/upload so both
  * synchronously produced output and freshly thrown JS errors are detected.
  */
-async function capturePre(page, buffers) {
-  return {
-    baseline: await safeSnapshot(page),
-    errs: { page: buffers.pageErrors.length, console: buffers.consoleErrors.length },
-  };
+async function capturePre(page,buffers) {
+ const pre={baseline:await safeSnapshot(page),errs:{page:buffers.pageErrors.length,console:buffers.consoleErrors.length},url:page.url(),download:null,popup:null};
+ pre.onDownload=d=>{pre.download=d.suggestedFilename()||'file';};pre.onPopup=p=>{pre.popup=p.url();p.close().catch(()=>{});};
+ page.on('download',pre.onDownload);page.on('popup',pre.onPopup);return pre;
 }
-
-/**
- * Watch a clicked/uploaded tool for up to waitMs and classify the result.
- * `pre` is the reference point from capturePre() (taken BEFORE interacting).
- * Returns { kind, detail } where kind is one of:
- *   download | navigation | dom-output | popup | js-error | no-output
- */
-async function watchOutcome(page, buffers, waitMs, pre) {
-  const start = Date.now();
-  const baseline = (pre && pre.baseline) || (await safeSnapshot(page));
-  const errBase = (pre && pre.errs) || { page: buffers.pageErrors.length, console: buffers.consoleErrors.length };
-  const url0 = page.url();
-  let popupDetail = null;
-  const onPopup = (p) => {
-    popupDetail = p.url();
-    p.close().catch(() => {});
-  };
-  page.on('popup', onPopup);
-
-  const downloadPromise = page
-    .waitForEvent('download', { timeout: waitMs })
-    .then((d) => ({ kind: 'download', detail: d.suggestedFilename() || 'file' }))
-    .catch(() => null);
-
-  let outcome = null;
-  while (Date.now() - start < waitMs) {
-    if (buffers.pageErrors.length > errBase.page) {
-      const last = buffers.pageErrors[buffers.pageErrors.length - 1];
-      outcome = { kind: 'js-error', detail: last.message };
-      break;
-    }
-    if (buffers.consoleErrors.length > errBase.console) {
-      const last = buffers.consoleErrors[buffers.consoleErrors.length - 1];
-      outcome = { kind: 'js-error', detail: last.text };
-      break;
-    }
-    if (popupDetail) {
-      outcome = { kind: 'popup', detail: popupDetail };
-      break;
-    }
-    if (page.url() !== url0) {
-      outcome = { kind: 'navigation', detail: page.url() };
-      break;
-    }
-    const snap = await safeSnapshot(page);
-    if (snap && baseline && snapChanged(baseline, snap)) {
-      const delta = (snap.texts || []).find((t) => t && !(baseline.texts || []).includes(t));
-      outcome = { kind: 'dom-output', detail: delta || 'new result element' };
-      break;
-    }
-    await sleep(250);
-  }
-
-  if (!outcome) {
-    const dl = await downloadPromise;
-    if (dl) outcome = dl;
-  }
-  page.off('popup', onPopup);
-  if (!outcome) {
-    outcome = { kind: 'no-output', detail: `no visible result within ${waitMs}ms` };
-  }
-  return outcome;
+function clearPre(page,pre){if(pre){page.off('download',pre.onDownload);page.off('popup',pre.onPopup);}}
+async function watchOutcome(page,buffers,waitMs,pre){
+ const start=Date.now();pre=pre||await capturePre(page,buffers);
+ try {
+  while(Date.now()-start<waitMs){
+   if(buffers.pageErrors.length>pre.errs.page)return {kind:'js-error',detail:buffers.pageErrors.at(-1).message};
+   if(buffers.consoleErrors.length>pre.errs.console)return {kind:'js-error',detail:buffers.consoleErrors.at(-1).text};
+   if(pre.download)return {kind:'download',detail:pre.download};
+   if(pre.popup)return {kind:'unverified',detail:'Popup opened; result not verified'};
+   if(page.url()!==pre.url)return {kind:'unverified',detail:'Navigation occurred; result not verified'};
+   const snap=await safeSnapshot(page);
+   if(snap&&pre.baseline&&snapChanged(pre.baseline,snap)){
+    const delta=(snap.texts||[]).find(t=>t&&!(pre.baseline.texts||[]).includes(t));
+    if(delta&&/error|failed|invalid|try again|not supported|required/i.test(delta))return {kind:'unverified',detail:'Result requires review: '+delta};
+    return {kind:'dom-output',detail:delta||'New visible result (heuristic)'};
+   }await sleep(150);
+  }return {kind:'no-output',detail:'No visible result within '+waitMs+'ms'};
+ }finally{clearPre(page,pre);}
 }
+function outcomeStatus(r){return OUTCOME_OK.has(r.kind)?'working':r.kind==='unverified'?'unknown':'broken';}
 
-/** Pick the dummy asset matching an input's accept attribute. */
 function pickAssetForAccept(accept, assets) {
   const a = String(accept || '').toLowerCase();
   if (!a) return assets.png; // safest generic upload
@@ -611,15 +569,16 @@ async function runToolTests(page, buffers, opts, assets) {
 
       if (marked.action) {
         rec.action = marked.action.text;
+        clearPre(page, preUpload);
         const pre = await capturePre(page, buffers); // after upload, before click
         await page.click('[data-aud="action"]', { timeout: 5000, force: false });
         const res = await watchOutcome(page, buffers, outWait, pre);
-        rec.outcome = OUTCOME_OK.has(res.kind) ? 'working' : 'broken';
+        rec.outcome = outcomeStatus(res);
         rec.detail += ` → ${res.kind}: ${res.detail}`;
       } else {
         // some tools auto-process on select — still verify an outcome
         const res = await watchOutcome(page, buffers, Math.min(outWait, 3000), preUpload);
-        rec.outcome = OUTCOME_OK.has(res.kind) ? 'working' : 'broken';
+        rec.outcome = outcomeStatus(res);
         rec.detail += res.kind === 'no-output'
           ? ' → no action button found and no auto-processing output'
           : ` → ${res.kind}: ${res.detail}`;
@@ -653,7 +612,7 @@ async function runToolTests(page, buffers, opts, assets) {
       if (marked.action) {
         await page.click('[data-aud="action"]', { timeout: 5000 });
         const res = await watchOutcome(page, buffers, outWait, pre);
-        rec.outcome = OUTCOME_OK.has(res.kind) ? 'working' : 'broken';
+        rec.outcome = outcomeStatus(res);
         rec.detail += ` → ${res.kind}: ${res.detail}`;
       } else {
         // nothing to trigger: per spec only clicked/uploaded tests count
@@ -686,7 +645,7 @@ async function runToolTests(page, buffers, opts, assets) {
         await sleep(120);
       }
       const res = await watchOutcome(page, buffers, outWait, pre);
-      rec.outcome = OUTCOME_OK.has(res.kind) ? 'working' : 'broken';
+      rec.outcome = outcomeStatus(res);
       rec.detail = `pressed ${marked.calc.join(' ')} → ${res.kind}: ${res.detail}`;
     } catch (err) {
       rec.outcome = 'broken';
@@ -732,6 +691,7 @@ function scorePage(p) {
   if (jsErrors) add(Math.min(15, 5 * jsErrors), `${jsErrors} JS error(s)`);
   if (p.failedRequests.length) add(Math.min(9, 3 * p.failedRequests.length), `${p.failedRequests.length} failed request(s)`);
   if (p.seo) {
+    if(p.seo.horizontalOverflow)add(3,'horizontal viewport overflow');
     for (const [on, label] of [
       [p.seo.missingTitle, 'no title'],
       [p.seo.missingDescription, 'no meta description'],
@@ -771,16 +731,21 @@ const normUrl = (u) => {
   }
 };
 
-async function fetchText(context, url) {
-  const res = await context.request.get(url, {
-    timeout: 12000,
-    failOnStatusCode: false,
-    maxRedirects: 5,
-    headers: { 'user-agent': 'site-audit-engine/1.0' },
-  });
-  const status = res.status();
-  return { status, body: status === 200 ? await res.text() : '' };
+function robotsDecision(body,url){
+  let rank=-1,allowed=true,agents=[],group=[],groups=[];
+  const flush=()=>{if(agents.length)groups.push({agents,group});agents=[];group=[];};
+  for(const line of body.split(/\r?\n/)){const m=line.replace(/#.*$/,'').match(/^\s*(user-agent|allow|disallow)\s*:\s*(.*?)\s*$/i);if(!m)continue;
+    const key=m[1].toLowerCase(),value=m[2];if(key==='user-agent'){if(group.length)flush();agents.push(value.toLowerCase());}else if(agents.length&&value)group.push({key,value});
+  }flush();
+  const exact=groups.filter(g=>g.agents.some(a=>a!=='*'&&'site-audit-engine'.includes(a)));const selected=exact.length?exact:groups.filter(g=>g.agents.includes('*'));
+  const target=new URL(url),path=target.pathname+target.search;
+  for(const g of selected)for(const r of g.group){
+    const tail=r.value.endsWith('$'),pattern=(tail?r.value.slice(0,-1):r.value).split('*').map(x=>x.replace(/[.*+?^$${}()|[\]\\]/g,'\\$&')).join('.*');
+    let matches=false;try{matches=new RegExp('^'+pattern+(tail?'$':'')).test(path);}catch(_){}
+    const score=r.value.replace(/[*$]/g,'').length;if(matches&&(score>rank||(score===rank&&r.key==='allow'))){rank=score;allowed=r.key==='allow';}
+  }return allowed;
 }
+async function fetchText(context,url){return guardedGet(url,{maxRedirects:5,maxBytes:2*1024*1024});}
 
 /** Fetch robots.txt and the sitemap(s), then compare the sitemap with the crawl. */
 async function checkRobotsAndSitemap(context, origin, pages) {
@@ -804,17 +769,17 @@ async function checkRobotsAndSitemap(context, origin, pages) {
   } catch (_) { /* unreachable robots.txt counts as missing */ }
 
   const queue = robots.sitemaps.length ? robots.sitemaps.slice(0, 3) : [`${origin}/sitemap.xml`];
-  const locs = new Set();
+  const locs = new Set(); const seenMaps=new Set();
   let first = true;
   for (const sm of queue) {
+    if(seenMaps.size>=12||locs.size>=2000)break;if(seenMaps.has(sm)||!sameOrigin(sm,origin))continue;seenMaps.add(sm);
     try {
       const r = await fetchText(context, sm);
       if (first) { sitemap.url = sm; sitemap.status = r.status; first = false; }
-      if (r.status !== 200) continue;
-      sitemap.exists = true;
+      if (r.status !== 200 || !/<(?:urlset|sitemapindex)(?:\s|>)/i.test(r.body)) continue;
+      sitemap.exists = true;const isIndex=/<sitemapindex(?:\s|>)/i.test(r.body);
       for (const m of r.body.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)) {
-        const u = normUrl(m[1]);
-        if (u) locs.add(u);
+        const u=normUrl(m[1].replace(/&amp;/g,'&'));if(u&&sameOrigin(u,origin)){if(isIndex){if(queue.length<12)queue.push(u);}else locs.add(u);}
         if (locs.size >= 2000) break;
       }
     } catch (_) { /* one bad sitemap must not stop the audit */ }
@@ -921,6 +886,7 @@ async function auditSinglePage(context, url, referrer, opts, assets) {
     result.status = status;
     finalUrl = page.url();
     result.finalUrl = finalUrl;
+    if(!referrer&&status>=200&&status<400){const initial=new URL(url),final=new URL(finalUrl);if(initial.hostname.replace(/^www\./,'')===final.hostname.replace(/^www\./,'')&&['http:','https:'].includes(final.protocol))context._auditOrigin=final.origin;}
 
     // give 'load' + late JS a bounded chance to settle
     if (!crashed && status < 400) {
@@ -945,6 +911,7 @@ async function auditSinglePage(context, url, referrer, opts, assets) {
           description: seo.descriptionContent,
           missingViewport: !seo.viewport,
           missingCanonical: !seo.canonical,
+          canonicalUrl:seo.canonicalUrl,noindex:seo.noindex,titleLength:seo.titleLength,descriptionLength:seo.descriptionLength,horizontalOverflow:seo.horizontalOverflow,
           missingH1: seo.h1Count === 0,
           h1Count: seo.h1Count,
           h1Text: seo.h1Text,
@@ -983,7 +950,7 @@ async function auditSinglePage(context, url, referrer, opts, assets) {
       } catch (_) { /* links are best-effort */ }
 
       /* interactive tool testing */
-      if (opts.testTools !== false) {
+      if (opts.testTools === true && sameOrigin(page.url(),context._auditOrigin) && authorizedActiveOrigin(page.url())) {
         try {
           result.tools = await runToolTests(page, buffers, opts, assets);
         } catch (e) {
@@ -996,9 +963,9 @@ async function auditSinglePage(context, url, referrer, opts, assets) {
     const tested = result.tools.filter((t) => t.outcome === 'working' || t.outcome === 'broken');
     const anyWorking = tested.some((t) => t.outcome === 'working');
     if (tested.length > 0) {
-      result.classification = anyWorking ? 'workingTools' : 'brokenTools';
+      result.classification = anyWorking && tested.some(t=>t.outcome==='broken') ? 'mixedTools' : anyWorking ? 'workingTools' : 'brokenTools';
     } else {
-      result.classification = 'staticPages';
+      result.classification = result.tools.some(t=>t.outcome==='unknown') ? 'unknownTools' : 'staticPages';
     }
     result.httpOk = status >= 200 && status < 400;
     result.cleanLoad = !crashed && buffers.pageErrors.length === 0 && !result.note;
@@ -1075,7 +1042,7 @@ async function notifyTelegram(report) {
  * @param {boolean}  [options.headless=true]
  * @param {number}   [options.timeoutMs=25000]  per-navigation timeout
  * @param {number}   [options.outcomeMs=5000]   tool-outcome window
- * @param {boolean}  [options.testTools=true]
+ * @param {boolean}  [options.testTools=false]
  * @param {boolean}  [options.saveReport=true]  write reports/<domain>-<ts>.json
  * @param {boolean}  [options.notify=true]      send Telegram alert if configured
  * @param {Function} [options.onEvent]          live progress callback
@@ -1090,7 +1057,7 @@ async function auditWebsite(targetUrl, options = {}) {
     timeoutMs: Number(options.timeoutMs) || DEFAULT_TIMEOUT_MS,
     outcomeWaitMs: Number(options.outcomeMs) || DEFAULT_OUTCOME_MS,
     settleMs: Number(options.settleMs) || 400,
-    testTools: options.testTools !== false,
+    testTools: options.testTools === true,
     saveReport: options.saveReport !== false,
     notify: options.notify !== false,
     onEvent: options.onEvent,
@@ -1112,7 +1079,9 @@ async function auditWebsite(targetUrl, options = {}) {
   }
 
   const assets = ensureAssets();
-  const origin = new URL(normalized).origin;
+  let origin = new URL(normalized).origin;
+  await resolveTarget(normalized);
+  if(opts.testTools&&!authorizedActiveOrigin(normalized))throw new Error('Active tests require this exact origin in ACTIVE_TEST_ORIGINS');
 
   emit(opts.onEvent, { type: 'log', level: 'info', message: `Starting audit of ${normalized}` });
   emit(opts.onEvent, { type: 'log', level: 'info', message: `Origin locked to ${origin} · max ${opts.maxPages} page(s)` });
@@ -1124,17 +1093,14 @@ async function auditWebsite(targetUrl, options = {}) {
     throw new Error('Playwright is not installed. Run: npm install && npx playwright install chromium');
   }
 
-  const browser = await chromium.launch({
-    headless: opts.headless,
-    args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
-    timeout: 60000,
-  });
+  const proxy=await createGuardedProxy({passive:!opts.testTools,activeOrigin:opts.testTools?origin:null});
+  let browser;try{browser=await chromium.launch({headless:opts.headless,...(process.env.PLAYWRIGHT_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH}:{}),proxy:{server:proxy.server},args:['--proxy-bypass-list=<-loopback>','--disable-dev-shm-usage','--disable-gpu','--disable-quic','--force-webrtc-ip-handling-policy=disable_non_proxied_udp'],timeout:60000});}catch(e){await proxy.close();throw e;}
 
   const report = {
     engine: 'site-audit-engine/1.0',
     targetUrl: normalized,
     origin,
-    viewport: opts.mobile ? 'mobile' : 'desktop',
+    viewport: opts.mobile ? 'mobile' : 'desktop', metricSource:'lab',
     startedAt: startedAt.toISOString(),
     finishedAt: null,
     durationMs: 0,
@@ -1162,7 +1128,7 @@ async function auditWebsite(targetUrl, options = {}) {
   try {
     const isMobile = Boolean(opts.mobile);
     const context = await browser.newContext({
-      ignoreHTTPSErrors: true,
+      ignoreHTTPSErrors: false, serviceWorkers:'block',
       viewport: isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
       isMobile,
       hasTouch: isMobile,
@@ -1173,17 +1139,17 @@ async function auditWebsite(targetUrl, options = {}) {
         : 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
     });
     context._auditOrigin = origin;
-    if (process.env.ALLOW_PRIVATE_TARGETS !== 'true') {
-      await context.route('**/*', (route) => {
-        try {
-          if (isBlockedPrivateHost(new URL(route.request().url()).hostname)) {
-            return route.abort('blockedbyclient');
-          }
-        } catch (_) {}
-        return route.continue();
-      });
-    }
+    await context.route('**/*',async route=>{
+      const request=route.request();
+      try{const u=new URL(request.url());if(!['http:','https:'].includes(u.protocol))return route.continue();await resolveTarget(u);
+      if(!['GET','HEAD','OPTIONS'].includes(request.method())&&(!opts.testTools||u.origin!==origin))return route.abort('blockedbyclient');
+      return route.continue();}catch(_){return route.abort('blockedbyclient');}
+    });
+    if(context.routeWebSocket)await context.routeWebSocket('**/*',ws=>ws.close());
     await context.addInitScript(CWV_INIT_SCRIPT);
+    let rules='';try{const r=await fetchText(context,origin+'/robots.txt');if(r.status===200)rules=r.body;}catch(_){}
+    if(!robotsDecision(rules,normalized))throw new Error('Crawl disallowed by robots.txt');
+    report.robotsExcluded=[];
 
     const queue = [{ url: normalized, referrer: null }];
     const queued = new Set([normalized]);
@@ -1275,9 +1241,12 @@ async function auditWebsite(targetUrl, options = {}) {
       });
 
       /* expand the frontier */
+      if(!referrer&&context._auditOrigin!==origin){origin=context._auditOrigin;report.origin=origin;}
       for (const link of pageResult.links.internal) {
-        const href = link.href;
-        if (visited.has(href) || queued.has(href)) continue;
+        const href=link.href;
+        if(!robotsDecision(rules,href)){if(report.robotsExcluded.length<200)report.robotsExcluded.push(href);continue;}
+        if (visited.has(href) || queued.has(href) || statusSeen.has(href)) continue;
+        if(queued.size+statusSeen.size>=10000)break;
         if (ASSET_LINK_RE.test(href)) {
           if (!statusSeen.has(href)) { statusSeen.add(href); statusQueue.push({ url: href, foundOn: url }); }
           continue;
@@ -1338,41 +1307,11 @@ async function auditWebsite(targetUrl, options = {}) {
     if (toCheck.length) {
       emit(opts.onEvent, { type: 'log', level: 'info', message: `Checking ${toCheck.length} unvisited internal link(s)…` });
     }
-    async function isBlockedUrl(rawUrl) {
-      if (process.env.ALLOW_PRIVATE_TARGETS === 'true') return false;
-      const host = new URL(rawUrl).hostname;
-      if (isBlockedPrivateHost(host)) return true;
-      if (host !== 'localhost' && host !== '127.0.0.1' && host !== '::1') {
-        const addrs = await dns.lookup(host, { all: true }).catch(() => []);
-        if (addrs.some((a) => isBlockedPrivateHost(a.address))) return true;
-      }
-      return false;
-    }
-
     for (const item of toCheck) {
       if (opts.shouldAbort()) break;
       try {
-        let curUrl = item.url;
-        let resp = null;
-        for (let hop = 0; hop <= 5; hop++) {
-          if (await isBlockedUrl(curUrl)) {
-            throw new Error('blocked private/metadata target');
-          }
-          resp = await context.request.get(curUrl, {
-            timeout: 15000,
-            failOnStatusCode: false,
-            maxRedirects: 0,
-            headers: { 'user-agent': 'site-audit-engine/1.0' },
-          });
-          const st = resp.status();
-          const loc = resp.headers()['location'];
-          if (st >= 300 && st < 400 && loc && hop < 5) {
-            curUrl = new URL(loc, curUrl).toString();
-            continue;
-          }
-          break;
-        }
-        const st = resp.status();
+        const resp=await guardedGet(item.url,{timeout:15000,maxRedirects:5,readBody:false});
+        const st=resp.status;
         report.statusChecks.push({ url: item.url, status: st, foundOn: item.foundOn });
         if (st >= 400) {
           report.brokenLinks.push({ url: item.url, status: st, foundOn: item.foundOn });
@@ -1397,14 +1336,15 @@ async function auditWebsite(targetUrl, options = {}) {
     await context.close().catch(() => {});
   } finally {
     await browser.close().catch(() => {});
+    await proxy.close().catch(()=>{});
   }
 
   /* ── aggregate summary ── */
   const sum = (fn) => report.pages.reduce((acc, p) => acc + fn(p), 0);
   const pageScores = report.pages.map((p) => p.score);
   const avgMetric = (key, digits = 0) => {
-    const vals = report.pages.map((p) => (p.metrics ? p.metrics[key] || 0 : 0)).filter((v) => v > 0);
-    return vals.length ? Number((vals.reduce((a, v) => a + v, 0) / vals.length).toFixed(digits)) : 0;
+    const vals=report.pages.map(p=>p.metrics?.[key]).filter(v=>typeof v==='number'&&Number.isFinite(v));
+    return vals.length ? Number((vals.reduce((a,v)=>a+v,0)/vals.length).toFixed(digits)) : null;
   };
   const avgPageScore = pageScores.length
     ? pageScores.reduce((a, s) => a + s, 0) / pageScores.length
@@ -1418,6 +1358,7 @@ async function auditWebsite(targetUrl, options = {}) {
     workingTools: report.pages.filter((p) => p.classification === 'workingTools').length,
     brokenTools: report.pages.filter((p) => p.classification === 'brokenTools').length,
     staticPages: report.pages.filter((p) => p.classification === 'staticPages').length,
+    mixedTools:report.pages.filter(p=>p.classification==='mixedTools').length,unknownTools:report.pages.filter(p=>p.classification==='unknownTools').length,toolsUnknown:sum(p=>p.tools.filter(t=>t.outcome==='unknown').length),
     toolsTested: sum((p) => p.tools.filter((t) => t.outcome === 'working' || t.outcome === 'broken').length),
     toolsWorking: sum((p) => p.tools.filter((t) => t.outcome === 'working').length),
     toolsBroken: sum((p) => p.tools.filter((t) => t.outcome === 'broken').length),
@@ -1471,7 +1412,8 @@ async function auditWebsite(targetUrl, options = {}) {
       fs.mkdirSync(opts.reportsDir, { recursive: true });
       const stamp = report.startedAt.replace(/[:.]/g, '-');
       const file = path.join(opts.reportsDir, `${hostOf(normalized)}-${stamp}.json`);
-      fs.writeFileSync(file, JSON.stringify(report, null, 2), 'utf8');
+      const serialized=JSON.stringify(report,null,2);if(Buffer.byteLength(serialized)>25*1024*1024)throw new Error('Report exceeds 25 MB file budget');
+      fs.writeFileSync(file,serialized,'utf8');
       report.reportPath = file;
       emit(opts.onEvent, { type: 'log', level: 'success', message: `Report saved → ${path.relative(__dirname, file)}` });
     } catch (err) {
@@ -1508,6 +1450,8 @@ function parseCliArgs(argv) {
     const raw = argv[i];
     if (raw === '--headed') args.headless = false;
     else if (raw === '--mobile') args.mobile = true;
+    else if(raw==='--active')args.active=true;
+    else if(raw==='--no-notify')args.noNotify=true;
     else if (raw === '--no-save') args.save = false;
     else if (raw === '--quiet' || raw === '-q') args.quiet = true;
     else if (raw === '--json') args.json = true;
@@ -1572,6 +1516,8 @@ Options:
   --concurrency=<n>    Parallel page workers: 1..8 (default 3)
   --headed             Run with a visible browser window
   --mobile             Emulate a mobile viewport (390x844, touch)
+  --active             Opt-in active tests on configured authorized origin
+  --no-notify          Disable optional alerts
   --no-save            Do not write reports/<domain>-<ts>.json
   --fail-under=<score> Exit non-zero (3) if site score is below <score>
   --json               Print the full JSON report to stdout
@@ -1606,7 +1552,7 @@ async function cliMain() {
   };
 
   const onEvent = (ev) => {
-    if (args.quiet) return;
+    if (args.quiet || args.json) return;
     if (ev.type === 'log') {
       const tag = { info: '·', warn: '!', error: '✗', success: '✓' }[ev.level] || '·';
       console.log(`${c.d(`[${new Date(ev.ts).toLocaleTimeString()}]`)} ${tag} ${ev.message}`);
@@ -1619,19 +1565,20 @@ async function cliMain() {
     }
   };
 
-  console.log(c.b('\n═══ Site Audit Engine ═══\n'));
+  if(!args.json) console.log(c.b('\n═══ Site Audit Engine ═══\n'));
   try {
     const report = await auditWebsite(args.url, {
       maxPages: args.maxPages,
       headless: args.headless,
       mobile: args.mobile,
       concurrency: args.concurrency,
-      saveReport: args.save,
+      saveReport: args.save,testTools:args.active===true,notify:!args.noNotify,
       onEvent,
     });
 
     if (args.json) {
       console.log(JSON.stringify(report, null, 2));
+      process.exitCode=args.failUnder!=null&&report.summary.score<args.failUnder?3:report.summary.toolsBroken>0||report.summary.brokenLinks>0?2:0;
       return;
     }
 
@@ -1679,7 +1626,7 @@ async function cliMain() {
       console.error(`Score ${s.score} is below --fail-under ${args.failUnder}`);
       process.exitCode = 3;
     } else {
-      process.exitCode = s.brokenTools > 0 || s.brokenLinks > 0 ? 2 : 0;
+      process.exitCode = s.toolsBroken > 0 || s.brokenLinks > 0 ? 2 : 0;
     }
   } catch (err) {
     console.error(`\n${c.r('Audit failed:')} ${err.message}\n`);
@@ -1689,27 +1636,8 @@ async function cliMain() {
 
 /* ───────────────────── exports ───────────────────── */
 
-function isBlockedPrivateHost(hostname) {
-  let h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
-  if (h.startsWith('::ffff:')) {
-    const rest = h.slice(7);
-    const hex = rest.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
-    if (hex) {
-      const a = parseInt(hex[1], 16);
-      const b = parseInt(hex[2], 16);
-      h = `${(a >> 8) & 255}.${a & 255}.${(b >> 8) & 255}.${b & 255}`;
-    } else {
-      h = rest;
-    }
-  }
-  if (!h || h === 'localhost' || h === '127.0.0.1' || h === '::1') return false;
-  if (h === '0.0.0.0' || h === '::' || h.startsWith('169.254.') || h.startsWith('10.') || h.startsWith('192.168.')) return true;
-  if (/^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
-  if (h.includes(':') && (h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd'))) return true;
-  return false;
-}
 
-module.exports = { auditWebsite, normalizeTarget, HARD_PAGE_CAP, isBlockedPrivateHost };
+module.exports={auditWebsite,normalizeTarget,HARD_PAGE_CAP,isBlockedPrivateHost,robotsDecision,notifyTelegram};
 
 if (require.main === module) {
   cliMain();

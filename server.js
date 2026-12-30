@@ -23,18 +23,19 @@
  */
 
 require('dotenv').config();
-const dns = require('dns').promises;
+const {resolveTarget,authorizedActiveOrigin}=require('./network-guard');
 
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
 
-const { auditWebsite, normalizeTarget, HARD_PAGE_CAP, isBlockedPrivateHost } = require('./auditor');
+const { auditWebsite, normalizeTarget, HARD_PAGE_CAP, notifyTelegram } = require('./auditor');
 const { ensureAssets } = require('./assets');
 const { reportToCsv, reportToPdf } = require('./report-export');
 
-const PORT = Number(process.env.PORT) || 3000;
+const PORT=Number(process.env.PORT)||3000;
+const BIND=process.env.AUDIT_BIND||'127.0.0.1';
 const REPORTS_DIR = path.join(__dirname, 'reports');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const DEFAULT_MAX_PAGES = clampMaxPages(process.env.MAX_PAGES_DEFAULT) || 10;
@@ -43,15 +44,18 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '64kb' }));
 
-const AUDIT_TOKEN = (process.env.AUDIT_TOKEN || '').trim();
+const AUDIT_TOKEN=(process.env.AUDIT_TOKEN||'').trim();
+if(!['127.0.0.1','::1','localhost'].includes(BIND)&&!AUDIT_TOKEN){throw new Error('AUDIT_TOKEN is required when exposing server outside loopback');}
+app.use((_req,res,next)=>{res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Cache-Control','no-store');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");next();});
 if (AUDIT_TOKEN) {
   app.use('/api', (req, res, next) => {
     if (req.path === '/health') return next();
     const auth = req.headers.authorization || '';
     const token = auth.startsWith('Bearer ')
       ? auth.slice(7).trim()
-      : (req.headers['x-audit-token'] || req.query.token || '').toString().trim();
-    if (token !== AUDIT_TOKEN) return res.status(401).json({ error: 'Unauthorized' });
+      : (req.headers['x-audit-token'] || '').toString().trim();
+    const a=Buffer.from(token),b=Buffer.from(AUDIT_TOKEN);
+    if(a.length!==b.length||!crypto.timingSafeEqual(a,b)) return res.status(401).json({ error: 'Unauthorized' });
     next();
   });
 }
@@ -67,7 +71,10 @@ console.log(`[boot] reports dir       → ${REPORTS_DIR}`);
 const jobs = new Map();
 const pending = [];
 let running = null;
-const MAX_EVENTS_PER_JOB = 5000;
+const MAX_EVENTS_PER_JOB=5000;const MAX_PENDING=10;const MAX_JOBS=100;const MAX_REPORT_FILES=500;const MAX_REPORT_BYTES=250*1024*1024;
+const RATE=new Map();function tooMany(req){const now=Date.now();for(const [k,v] of RATE)if(now-v.since>60000)RATE.delete(k);const k=req.ip;const v=RATE.get(k)||{since:now,count:0};v.count++;RATE.set(k,v);return v.count>10;}
+function pruneJobs(){for(const [id,j]of jobs)if(j.finishedAt&&((Date.now()-Date.parse(j.finishedAt)>24*3600*1000)||jobs.size>=MAX_JOBS))jobs.delete(id);}
+function reportStorageFull(){try{const files=fs.readdirSync(REPORTS_DIR).filter(f=>f.endsWith('.json'));return files.length>=MAX_REPORT_FILES||files.reduce((sum,f)=>sum+fs.statSync(path.join(REPORTS_DIR,f)).size,0)>=MAX_REPORT_BYTES;}catch(_){return true;}}
 
 function clampMaxPages(v) {
   if (v === undefined || v === null || v === '') return null;
@@ -79,9 +86,10 @@ function clampMaxPages(v) {
 }
 
 function pushEvent(job, ev) {
-  const seq = job.events.length;
+  if(ev.type==='progress')job.progress={crawled:ev.crawled,max:ev.max,queued:ev.queued};
+  const seq = job.nextSeq++;
   const event = { seq, ...ev };
-  if (job.events.length < MAX_EVENTS_PER_JOB) job.events.push(event);
+  if(job.events.length>=MAX_EVENTS_PER_JOB)job.events.shift();job.events.push(event);
   for (const send of job.clients) {
     try { send(event); } catch (_) { /* client vanished */ }
   }
@@ -100,14 +108,15 @@ async function pump() {
       maxPages: job.maxPages,
       mobile: job.mobile,
       headless: process.env.HEADLESS !== 'false',
-      saveReport: true,
-      notify: true,
+      saveReport: !reportStorageFull(),
+      notify: job.notify === true && !job.scheduled, testTools:job.active===true,
       onEvent: (ev) => pushEvent(job, ev),
       shouldAbort: () => job.abort,
     });
     job.report = report;
     job.reportPath = report.reportPath || null;
     job.status = report.aborted ? 'cancelled' : 'done';
+    if(job.scheduled&&!report.aborted){const key=job.url+'|'+job.mobile;const before=previousScheduled.get(key);const current={score:report.summary.score,links:new Set(report.brokenLinks.map(x=>x.url)),tools:report.summary.toolsBroken,js:report.summary.jsErrors};previousScheduled.set(key,current);const regressed=before&&(current.score<before.score-4||[...current.links].some(x=>!before.links.has(x))||current.tools>before.tools||current.js>before.js);job.regression=!!regressed;if(regressed&&job.notify)report.telegram=await notifyTelegram(report);}
   } catch (err) {
     job.error = String(err && err.message ? err.message : err);
     job.status = 'error';
@@ -134,58 +143,35 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, uptime: process.uptime(), jobs: jobs.size, running: running ? running.id : null });
 });
 
-app.post('/api/audit', async (req, res) => {
-  const body = req.body || {};
-  let url;
-  try {
-    url = normalizeTarget(body.url);
-    if (process.env.ALLOW_PRIVATE_TARGETS !== 'true') {
-      const host = new URL(url).hostname;
-      if (isBlockedPrivateHost(host)) {
-        return res.status(400).json({ error: 'Target host is a private or metadata IP address' });
-      }
-      if (host !== 'localhost' && host !== '127.0.0.1' && host !== '::1') {
-        const addrs = await dns.lookup(host, { all: true }).catch(() => []);
-        if (addrs.some((a) => isBlockedPrivateHost(a.address))) {
-          return res.status(400).json({ error: 'Target host resolves to a private or metadata IP address' });
-        }
-      }
-    }
-  } catch (err) {
-    return res.status(400).json({ error: err.message });
-  }
-  const maxPages = clampMaxPages(body.maxPages) || DEFAULT_MAX_PAGES;
-
-  const job = {
-    id: crypto.randomUUID(),
-    url,
-    maxPages,
-    mobile: Boolean(body.mobile),
-    status: 'queued',
-    abort: false,
-    events: [],
-    clients: new Set(),
-    progress: { crawled: 0, max: maxPages, queued: 0 },
-    report: null,
-    reportPath: null,
-    error: null,
-    createdAt: new Date().toISOString(),
-    startedAt: null,
-    finishedAt: null,
-  };
-  jobs.set(job.id, job);
-  pending.push(job);
-  pushEvent(job, { type: 'log', level: 'info', message: `Queued audit of ${url} (max ${maxPages} pages)` });
-  pump();
-
-  res.status(202).json({
-    id: job.id,
-    url: job.url,
-    maxPages: job.maxPages,
-    status: job.status,
-    position: pending.indexOf(job) + (running ? 1 : 0),
-  });
+async function enqueueAudit(body){
+  const url=normalizeTarget(body.url);await resolveTarget(url);
+  if(body.active===true&&!authorizedActiveOrigin(url))throw new Error('Active test origin not allowlisted');
+  pruneJobs();if(pending.length>=MAX_PENDING||jobs.size>=MAX_JOBS)throw new Error('Audit queue full; retry later');
+  const maxPages=clampMaxPages(body.maxPages)||DEFAULT_MAX_PAGES;
+  const job={id:crypto.randomUUID(),url,maxPages,mobile:body.mobile===true,active:body.active===true,notify:body.notify===true,scheduled:body.scheduled===true,status:'queued',abort:false,events:[],nextSeq:0,clients:new Set(),progress:{crawled:0,max:maxPages,queued:0},report:null,reportPath:null,error:null,createdAt:new Date().toISOString(),startedAt:null,finishedAt:null};
+  jobs.set(job.id,job);pending.push(job);pushEvent(job,{type:'log',level:'info',message:'Queued audit of '+url+' (max '+maxPages+' pages)'});pump();return job;
+}
+app.post('/api/audit',async(req,res)=>{
+  if(tooMany(req))return res.status(429).json({error:'Audit rate limit reached'});
+  try{const job=await enqueueAudit({...req.body,scheduled:false});return res.status(202).json({id:job.id,url:job.url,maxPages:job.maxPages,status:job.status,position:Math.max(0,pending.indexOf(job)+(running?1:0))});}
+  catch(err){return res.status(/queue full/i.test(err.message)?429:400).json({error:err.message});}
 });
+const schedules=[];const previousScheduled=new Map();
+try{
+ const cfg=JSON.parse(process.env.AUDIT_SCHEDULES_JSON||'[]');
+ if(Array.isArray(cfg))for(const row of cfg.slice(0,20)){
+  if(!row||typeof row.url!=='string')continue;
+  const every=Math.max(15,Math.min(10080,Number(row.intervalMinutes)||1440))*60000;
+  schedules.push({url:row.url,intervalMs:every,maxPages:clampMaxPages(row.maxPages)||10,mobile:row.mobile===true,notify:row.notify===true,nextAt:Date.now()+every,lastStatus:'waiting'});
+ }
+}catch(e){console.warn('[schedule] Invalid AUDIT_SCHEDULES_JSON:',e.message);}
+const scheduleTimer=setInterval(async()=>{
+ for(const row of schedules){if(Date.now()<row.nextAt)continue;row.nextAt=Date.now()+row.intervalMs;
+   try{const job=await enqueueAudit({...row,active:false,scheduled:true});row.lastStatus='queued: '+job.id;}
+   catch(e){row.lastStatus='deferred: '+e.message;}
+ }
+},60000);scheduleTimer.unref();
+app.get('/api/schedules',(_req,res)=>res.json({schedules:schedules.map(({url,intervalMs,maxPages,mobile,nextAt,lastStatus})=>({url,intervalMinutes:intervalMs/60000,maxPages,mobile,nextAt:new Date(nextAt).toISOString(),lastStatus}))}));
 
 function getJob(req, res) {
   const job = jobs.get(req.params.id);
@@ -206,8 +192,8 @@ app.get('/api/audit/:id', (req, res) => {
     error: job.error,
     reportPath: job.reportPath,
     summary: job.report ? job.report.summary : null,
-    events: job.events.slice(Number.isFinite(from) && from > 0 ? from : 0),
-    eventCount: job.events.length,
+    events: job.events.filter(ev=>ev.seq>=(Number.isFinite(from)&&from>0?from:0)),
+    eventCount: job.nextSeq,
   });
 });
 
@@ -224,12 +210,12 @@ app.get('/api/audit/:id/events', (req, res) => {
   res.flushHeaders?.();
 
   const send = (ev) => {
-    try { res.write(`data: ${JSON.stringify(ev)}\n\n`); } catch (_) {}
+    try{if(ev===null){res.end();return;}res.write(`data: ${JSON.stringify(ev)}\n\n`);}catch(_){}
   };
 
   const from = Number(req.query.from || 0);
-  if (Number.isFinite(from) && from > 0) job.events.slice(from).forEach(send);
-  else job.events.forEach(send);
+  job.events.filter(ev=>ev.seq>=(Number.isFinite(from)&&from>0?from:0)).forEach(send);
+  if(job.finishedAt){res.end();return;}
 
   const heartbeat = setInterval(() => { try { res.write(': hb\n\n'); } catch (_) {} }, 15000);
   job.clients.add(send);
@@ -289,6 +275,7 @@ app.post('/api/audit/:id/cancel', (req, res) => {
     job.status = 'cancelled';
     job.finishedAt = new Date().toISOString();
     pushEvent(job, { type: 'status', status: 'cancelled' });
+    for(const send of job.clients)send(null);job.clients.clear();
   } else if (job.status === 'running') {
     job.abort = true;
     pushEvent(job, { type: 'log', level: 'warn', message: 'Cancellation requested — stopping after current page…' });
@@ -296,10 +283,11 @@ app.post('/api/audit/:id/cancel', (req, res) => {
   res.json({ ok: true, status: job.status });
 });
 
-app.get('/api/reports', (_req, res) => {
+app.get('/api/reports', (req, res) => {
+  const search=String(req.query.q||'').toLowerCase().slice(0,200);
   try {
     const files = fs.readdirSync(REPORTS_DIR)
-      .filter((f) => f.endsWith('.json'))
+      .filter((f) => f.endsWith('.json')&&(!search||f.toLowerCase().includes(search)))
       .map((f) => {
         const st = fs.statSync(path.join(REPORTS_DIR, f));
         return { file: f, size: st.size, mtime: st.mtime.toISOString() };
@@ -338,7 +326,7 @@ app.use((req, res) => res.status(404).json({ error: `No route: ${req.method} ${r
 
 /* ───────────────────────── start ───────────────────────── */
 
-const server = app.listen(PORT, '0.0.0.0', () => {
+const server = app.listen(PORT, BIND, () => {
   console.log(`[boot] Site Audit Engine → http://localhost:${PORT}`);
   console.log(`[boot] dashboard: paste any URL, pick a depth, hit "Start Audit"`);
 });

@@ -351,15 +351,13 @@
       <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);cursor:pointer;white-space:nowrap">
         <input type="checkbox" id="mobileToggle" /> Mobile
       </label>
+      <label title="Only for server-configured authorized staging origins"><input type="checkbox" id="activeToggle"> Active testing (authorized staging only)</label>
+      <label><input type="checkbox" id="notifyToggle"> Send configured alerts</label>
       <button id="startBtn" class="btn-primary">Start Audit</button>
       <button id="cancelBtn" class="btn-danger">Cancel</button>
       <button id="againBtn" class="btn-green">New Audit</button>
     </div>
-    <div class="hint">
-      Any public URL works — the crawler stays on the target's origin. Try
-      <code>https://example.com</code> · tools, forms &amp; uploads are auto-tested with safe dummy files
-      (<code>assets/sample.{pdf,png,txt}</code>).
-    </div>
+    <div class="hint">Passive by default. Active tool/form interactions require an explicitly configured staging origin. No alert is sent unless enabled.</div>
 
     <div class="progress-row">
       <div class="bar"><div id="barFill"></div></div>
@@ -412,7 +410,7 @@
     </div>
 
     <div class="panel" id="panel-reports">
-      <div class="tbl-wrap" id="reportsBox"><div class="empty-state">Loading saved reports…</div></div>
+      <label>Filter reports <input id="reportSearch" type="search" placeholder="Domain or date"></label><div class="tbl-wrap" id="reportsBox"><div class="empty-state">Loading saved reports…</div></div>
     </div>
 
     <div class="panel" id="panel-compare">
@@ -443,14 +441,15 @@
   "use strict";
   const $ = (id) => document.getElementById(id);
 
+  let auditToken='';
   async function apiFetch(url, opts = {}) {
-    const token = localStorage.getItem('sae_token') || '';
+    const token = auditToken;
     const headers = { ...(opts.headers || {}), ...(token ? { 'x-audit-token': token } : {}) };
     let res = await fetch(url, { ...opts, headers });
     if (res.status === 401) {
       const entered = window.prompt('Enter AUDIT_TOKEN to access the dashboard API:');
       if (entered) {
-        localStorage.setItem('sae_token', entered.trim());
+        auditToken = entered.trim();
         res = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), 'x-audit-token': entered.trim() } });
       }
     }
@@ -500,14 +499,14 @@
     if (!s) return;
     setStat('stPages', s.pagesCrawled);
     setStat('stWorking', s.workingTools);
-    setStat('stBroken', s.brokenTools);
+    setStat('stBroken', (s.brokenTools||0)+(s.mixedTools||0));
     setStat('stJs', s.jsErrors);
     setStat('stSeo', s.seoIssues);
     setStat('stLinks', s.brokenLinks);
     setStat('stReq', s.failedRequests);
     setStat('stA11y', s.accessibilityIssues);
     $('stPagesSub').textContent =
-      `${s.staticPages || 0} static · ${s.toolsTested || 0} tool(s) tested`;
+      `${s.staticPages || 0} static · ${s.toolsTested || 0} tool(s) tested · ${s.toolsUnknown||0} unverified`;
   }
 
   function resetStats() {
@@ -541,6 +540,8 @@
   const CLASS_PILL = {
     workingTools: '<span class="pill ok">working tool</span>',
     brokenTools: '<span class="pill bad">BROKEN tool</span>',
+    mixedTools:'<span class="pill warn">mixed tool results</span>',
+    unknownTools:'<span class="pill warn">unverified tools</span>',
     staticPages: '<span class="pill mute">static</span>',
   };
 
@@ -552,7 +553,7 @@
     const tools = (p.tools || []).map((t) =>
       t.outcome === 'working'
         ? `<span class="pill ok">${esc(t.type)}</span>`
-        : `<span class="pill bad">${esc(t.type)}</span>`
+        : `<span class="pill ${t.outcome==='broken'?'bad':'warn'}">${esc(t.type)}</span>`
     ).join(' ');
     tr.innerHTML = `
       <td class="mono">${index}</td>
@@ -614,6 +615,9 @@
       if (s.missingCanonical) bits.push('missing canonical');
       if (s.missingH1) bits.push('missing <h1>');
       if (s.missingLang) bits.push('missing html[lang]');
+      if(s.noindex)bits.push('noindex directive (review intent)');
+      if(s.h1Count>1)bits.push('multiple H1 headings (review structure)');
+      if(s.horizontalOverflow)bits.push('horizontal viewport overflow');
       (s.brokenImages || []).forEach((u) => seo.push({ where: p.url, what: 'broken image: ' + u }));
       if (bits.length) seo.push({ where: p.url, what: bits.join(', ') });
       if (s.imagesMissingAlt) seo.push({ where: p.url, what: `${s.imagesMissingAlt} image(s) missing alt` });
@@ -738,17 +742,18 @@
     const cards = [];
     report.pages.forEach((p) => (p.tools || []).forEach((t) => cards.push({ page: p, tool: t })));
     if (!cards.length) {
-      box.innerHTML = '<div class="empty-state">No interactive tools, forms or uploads were detected on the crawled pages.</div>';
+      box.innerHTML = '<div class="empty-state">No active tool results. Passive audit mode does not interact with tools; active mode requires a configured authorized origin.</div>';
       state.counts.tools = 0; $('cntTools').textContent = '0';
       return;
     }
     box.innerHTML = '<div class="tool-grid">' + cards.map(({ page, tool }) => {
       const ok = tool.outcome === 'working';
       const skipped = tool.outcome === 'skipped';
-      const pill = skipped
+      const unknown=tool.outcome==='unknown';
+      const pill = unknown?'<span class="pill warn">unverified</span>':skipped
         ? '<span class="pill mute">○ skipped</span>'
         : `<span class="pill ${ok ? 'ok' : 'bad'}">${ok ? '✓ working' : '✗ broken'}</span>`;
-      return `<div class="tool-card ${skipped ? '' : ok ? 'working' : 'broken'}">
+      return `<div class="tool-card ${skipped||unknown ? '' : ok ? 'working' : 'broken'}">
         <div class="tool-head">
           <span class="tool-type">${esc(tool.type)}</span>
           ${pill}
@@ -766,21 +771,19 @@
   async function loadReports() {
     const box = $('reportsBox');
     try {
-      const res = await apiFetch('/api/reports');
+      const res = await apiFetch('/api/reports?q='+encodeURIComponent($('reportSearch')?.value||''));
       const data = await res.json();
       const list = data.reports || [];
       if (!list.length) { box.innerHTML = '<div class="empty-state">No reports saved yet.</div>'; return; }
-      const tok = localStorage.getItem('sae_token') || '';
-      const qTok = tok ? (tok ? `?token=${encodeURIComponent(tok)}` : '') : '';
-      const aTok = tok ? `&token=${encodeURIComponent(tok)}` : '';
       box.innerHTML = list.map((r) => `
         <div class="report-row">
           <span class="fname">${esc(r.file)}</span>
           <span class="fmeta">${(r.size / 1024).toFixed(1)} KB · ${new Date(r.mtime).toLocaleString()}</span>
-          <a href="/api/reports/${encodeURIComponent(r.file)}${qTok}" download>JSON</a>
-          <a href="/api/reports/${encodeURIComponent(r.file)}?format=csv${aTok}">CSV</a>
-          <a href="/api/reports/${encodeURIComponent(r.file)}?format=pdf${aTok}">PDF</a>
+          <a href="/api/reports/${encodeURIComponent(r.file)}" download>JSON</a>
+          <a href="/api/reports/${encodeURIComponent(r.file)}?format=csv">CSV</a>
+          <a href="/api/reports/${encodeURIComponent(r.file)}?format=pdf">PDF</a>
         </div>`).join('');
+      box.querySelectorAll('a').forEach(a=>a.addEventListener('click',ev=>{ev.preventDefault();downloadReport(a.getAttribute('href'));}));
     } catch (_) {
       box.innerHTML = '<div class="empty-state">Could not load reports.</div>';
     }
@@ -946,7 +949,7 @@
     if (!lastComparison) return;
     const c = lastComparison;
     const cell = (v) => {
-      const s = v == null ? '' : String(v);
+      let s=v==null?'':String(v);if(typeof v==='string'&&/^[\s]*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;
       return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
     const lines = [
@@ -1030,7 +1033,7 @@
       $('cancelBtn').style.display = 'none';
       $('startBtn').style.display = 'none';
       $('againBtn').style.display = 'inline-block';
-      setDownloads(true);
+      setDownloads(!!ev.summary);
       if (ev.status === 'done') setStatus('Loading report…', 'running');
       const gotReport = await fetchReportWithRetry();   // fills Issues + Tools first
       setStatus(ev.status === 'done'
@@ -1051,7 +1054,7 @@
   async function fetchReport() {
     if (!state.jobId) return false;
     try {
-      const res = await fetch(`/api/audit/${state.jobId}/report`);
+      const res = await apiFetch(`/api/audit/${state.jobId}/report`);
       if (!res.ok) return false;
       const report = await res.json();
       state.gotFinal = true;
@@ -1078,35 +1081,14 @@
   }
 
   /* ── streams: SSE with polling fallback ── */
-  function startStreams() {
-    stopStreams();
-    try {
-      const tok = localStorage.getItem('sae_token') || '';
-      const es = new EventSource(`/api/audit/${state.jobId}/events?from=${state.lastSeq}${tok ? '&token=' + encodeURIComponent(tok) : ''}`);
-      state.es = es;
-      es.onmessage = (m) => {
-        try { handleEvent(JSON.parse(m.data)); } catch (_) {}
-        if (state.status === 'done') es.close();
-      };
-      es.onerror = () => {
-        // fall back to polling if the SSE stream cannot be established
-        es.close();
-        state.es = null;
-        startPolling();
-      };
-    } catch (_) {
-      startPolling();
-    }
-    // safety poll regardless (keeps progress alive through flaky proxies)
-    startPolling(true);
-  }
+  function startStreams(){stopStreams();startPolling(false);}
 
   function startPolling(quiet) {
     if (state.pollTimer) return;
     state.pollTimer = setInterval(async () => {
       if (!state.jobId) return;
       try {
-        const res = await fetch(`/api/audit/${state.jobId}?from=${state.lastSeq}`);
+        const res = await apiFetch(`/api/audit/${state.jobId}?from=${state.lastSeq}`);
         if (!res.ok) return;
         const data = await res.json();
         (data.events || []).forEach(handleEvent);
@@ -1114,7 +1096,6 @@
           if (!state.gotFinal && data.summary) applySummary(data.summary);
           if (data.status !== 'running' && data.status !== 'queued') {
             if (!state.finalHandled) {
-              state.finalHandled = true;
               onFinal({ status: data.status, summary: data.summary, error: data.error });
             }
           }
@@ -1168,7 +1149,7 @@
       const res = await apiFetch('/api/audit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: raw, maxPages, mobile: $('mobileToggle').checked }),
+        body: JSON.stringify({ url: raw, maxPages, mobile: $('mobileToggle').checked, active:$('activeToggle').checked, notify:$('notifyToggle').checked }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'request failed');
@@ -1202,17 +1183,22 @@
   const DL_BUTTONS = ['dlBtn', 'dlCsvBtn', 'dlPdfBtn'];
   function setDownloads(ready) { DL_BUTTONS.forEach((id) => { $(id).disabled = !ready; }); }
 
-  function openReport(format) {
-    if (!state.jobId) return;
-    const tok = localStorage.getItem('sae_token') || '';
-    window.open(`/api/audit/${state.jobId}/download?format=${format}${tok ? '&token=' + encodeURIComponent(tok) : ''}`, '_blank');
+  async function downloadReport(url){
+    try{
+      const res=await apiFetch(url);if(!res.ok)throw new Error('download failed: '+res.status);
+      const blob=await res.blob();const a=document.createElement('a');const objectUrl=URL.createObjectURL(blob);
+      const disposition=res.headers.get('content-disposition')||'';a.download=disposition.match(/filename="?([^";]+)"?/i)?.[1]||('siteaudit-report.'+(new URL(url,location.href).searchParams.get('format')||'json'));
+      a.href=objectUrl;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);
+    }catch(e){log('error',e.message);}
   }
+  function openReport(format){if(state.jobId)downloadReport(`/api/audit/${state.jobId}/download?format=${format}`);}
 
   $('urlInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') startAudit(); });
 
   // deep-link: /?url=https://example.com
   const params = new URLSearchParams(location.search);
   if (params.get('url')) $('urlInput').value = params.get('url');
+  $('reportSearch')?.addEventListener('input',()=>loadReports());
   loadReports();
 })();
 </script>

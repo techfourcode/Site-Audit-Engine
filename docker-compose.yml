@@ -3,7 +3,15 @@ services:
     image: ghcr.io/techfourcode/site-audit-engine:latest
     build: .
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
+    environment:
+      AUDIT_TOKEN: ${AUDIT_TOKEN:?Set a strong AUDIT_TOKEN in .env}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 2g
+    pids_limit: 256
     volumes:
       - ./reports:/app/reports
     restart: unless-stopped

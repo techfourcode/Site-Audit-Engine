@@ -25,7 +25,8 @@ function whyText(page) {
 /* ───────────────────────────── CSV ───────────────────────────── */
 
 function csvCell(value) {
-  const s = value == null ? '' : String(value);
+  let s = value == null ? '' : String(value);
+  if(typeof value==='string'&&/^[\s]*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -247,10 +248,11 @@ function reportToHtml(report) {
 async function reportToPdf(report) {
   const browser = await chromium.launch({
     headless: true,
-    args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
+    ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH}:{}),
+    args: ['--disable-dev-shm-usage','--disable-gpu'],
   });
   try {
-    const page = await browser.newPage();
+    const page=await browser.newPage({serviceWorkers:'block'});await page.route('**/*',route=>route.abort());
     await page.setContent(reportToHtml(report), { waitUntil: 'load' });
     return await page.pdf({
       format: 'A4',
